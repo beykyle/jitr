@@ -16,6 +16,7 @@ Every notebook also runs in [Google Colab](https://colab.research.google.com/): 
 /examples/notebooks/kd03_neutron_dxs_demo
 /examples/notebooks/builtin_omps_uq
 /examples/notebooks/qepn_analyzing_power
+/examples/notebooks/jlmb_pn_bauge_fig7
 /examples/notebooks/tabulated_density_demo
 /examples/notebooks/chuq_kduq_comp
 /examples/notebooks/volume_integrals
@@ -62,6 +63,9 @@ Every notebook also runs in [Google Colab](https://colab.research.google.com/): 
 - [Analyzing power of the quasi-elastic (p,n) reaction](/examples/notebooks/qepn_analyzing_power)
   pulls nine angular distributions from EXFOR, solves the coupled Lane channels for the charge-exchange transition to the isobaric analog state, and propagates the KDUQ, WLH and CHUQ posteriors through to the analyzing power, an observable that depends almost entirely on the isovector spin-orbit potential.
   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/qepn_analyzing_power.ipynb)
+- [JLMB (p,n) cross sections to the isobaric analog state](/examples/notebooks/jlmb_pn_bauge_fig7)
+  reconstructs the JLMB charge-exchange calculation of Bauge, Delaroche and Girod (2001) for $^{48}$Ca, $^{90}$Zr, $^{120}$Sn and $^{208}$Pb at 25, 35 and 45 MeV, and compares it with their Fig. 7 and the Doering (1975) data.
+  [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/jlmb_pn_bauge_fig7.ipynb)
 - [Tabulated neutron and proton densities](/examples/notebooks/tabulated_density_demo)
   shows how to grab the tabulated nuclear densities in `jitr`.
   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/tabulated_density_demo.ipynb)

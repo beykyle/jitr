@@ -1097,9 +1097,11 @@ def isovector_JLMB(
         V_C: Optional Coulomb potential sampled on ``folder.r_q``. If given,
             the nuclear-matter terms are evaluated at the proton effective
             energy ``E - V_C``; otherwise at ``E``.
-        parameterization, coeffs_A, coeffs_B, coeffs_C, coeffs_D, coeffs_F,
-            coeffs_E_F, D_damping, F_damping, lambda_V, lambda_W, lambda_V1,
-            lambda_W1, t_r, t_i, r_out: As in :func:`potential_JLMB`.
+        parameterization: As in :func:`potential_JLMB`, as are ``coeffs_A``,
+            ``coeffs_B``, ``coeffs_C``, ``coeffs_D``, ``coeffs_F``,
+            ``coeffs_E_F``, ``D_damping``, ``F_damping``, ``lambda_V``,
+            ``lambda_W``, ``lambda_V1``, ``lambda_W1``, ``t_r``, ``t_i`` and
+            ``r_out``.
 
     Returns:
         Tuple of folded real and imaginary isovector arrays ``F`` in MeV.
@@ -1206,9 +1208,11 @@ def pn_transition_bauge2001(
         V_C: Proton Coulomb potential sampled on ``folder.r_q``, required for
             ``energy_prescription="local_midpoint"``.
         k_mass: Whether ``W_1`` carries the k-mass factor ``m̃/m``.
-        parameterization, coeffs_A, coeffs_B, coeffs_C, coeffs_D, coeffs_F,
-            coeffs_E_F, D_damping, F_damping, lambda_V, lambda_W, lambda_V1,
-            lambda_W1, t_r, t_i, r_out: As in :func:`potential_JLMB`.
+        parameterization: As in :func:`potential_JLMB`, as are ``coeffs_A``,
+            ``coeffs_B``, ``coeffs_C``, ``coeffs_D``, ``coeffs_F``,
+            ``coeffs_E_F``, ``D_damping``, ``F_damping``, ``lambda_V``,
+            ``lambda_W``, ``lambda_V1``, ``lambda_W1``, ``t_r``, ``t_i`` and
+            ``r_out``.
 
     Returns:
         Tuple of real and imaginary ``U_QE`` in MeV on ``r_out``
