@@ -325,5 +325,13 @@ def test_deuteron_block_groups_do_not_change_observables():
     ws, xs = deuteron_xs()
     grouped, xs2 = deuteron_xs(block_sizes=2)
     assert [n for _, n in grouped.solver.groups] == [1, 2]
-    for a, b in zip(xs2, xs, strict=True):
-        np.testing.assert_allclose(a, b, rtol=1e-10, atol=1e-12)
+    # Ay, Q and T_kq are ratios to dsdo: compare them weighted by dsdo, on the
+    # scale of the peak cross section, so deep minima don't amplify round-off.
+    scale = np.abs(xs.dsdo).max()
+    for name, a, b in zip(xs._fields, xs2, xs, strict=True):
+        a, b = np.asarray(a), np.asarray(b)
+        atol = 1e-12
+        if name in ("Ay", "Q", "T"):
+            w = xs.dsdo if a.ndim == 2 else xs.dsdo[:, None, :]
+            a, b, atol = a * w, b * w, 1e-12 * scale
+        np.testing.assert_allclose(a, b, rtol=1e-10, atol=atol, err_msg=name)

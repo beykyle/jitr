@@ -113,7 +113,11 @@ def test_spin_independent_interaction(s):
     _, _, xs0, (t0, r0) = elastic_observables(0.0, central)
     _, _, xs, (t, r) = elastic_observables(s, central)
     assert xs.T.shape[1] == len(kq_labels(s))
-    np.testing.assert_allclose(xs.T, 0, atol=1e-10)
+    # T_kq is a ratio to dsdo, so compare dsdo * T_kq on the scale of the peak
+    # cross section: in deep diffraction minima the ratio amplifies round-off.
+    np.testing.assert_allclose(
+        xs.T * xs.dsdo[:, None, :], 0, atol=1e-12 * xs.dsdo.max()
+    )
     np.testing.assert_allclose(
         xs.dsdo, xs0.dsdo, rtol=1e-10, atol=1e-12 * xs0.dsdo.max()
     )
