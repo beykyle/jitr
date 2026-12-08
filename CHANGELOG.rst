@@ -38,6 +38,12 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
 * Regression tests against the benchmarks of Descouvemont, Comput. Phys.
   Commun. 200 (2016) 199, and against FRESCO and TALYS.
 * numba is no longer a dependency.
+* ``jitr.utils.mass``: the uncertainties of ``neutron_fermi_energy`` and
+  ``proton_fermi_energy`` counted the error of M(A, Z) twice, although it
+  cancels; they now use only the two outer masses. New
+  ``mass_difference_uncertainty`` and a ``correlation`` option
+  (``"independent"``, the default, or ``"cumulative"``: random-walk errors,
+  ``Var = |u_a^2 - u_b^2|``) on the separation and Fermi energies.
 
 Release 1.3
 -------------
