@@ -9,15 +9,11 @@ import periodictable
 
 from .._types import ArrayOrScalar
 from ..utils import constants, mass
+from ..utils import kinematics as kin
 from ..utils.kinematics import (
     ChannelKinematics,
     classical_kinematics,
     classical_kinematics_cm,
-    cm_to_lab_frame,
-    dsigma_cm_to_lab,
-    dsigma_lab_to_cm,
-    jacobian_lab_to_cm,
-    lab_to_cm_frame,
     semi_relativistic_kinematics,
 )
 
@@ -669,7 +665,7 @@ class Reaction:
                 f"This reaction ({self.reaction_string}) does not have a defined "
                 "product and/or residual."
             )
-        return cm_to_lab_frame(
+        return kin.cm_to_lab_frame(
             theta_cm,
             self.projectile.m0,
             self.target.m0,
@@ -679,15 +675,15 @@ class Reaction:
             Q,
         )
 
-    def to_cm_frame(self, theta_lab: np.ndarray, Elab: float, Q: float) -> np.ndarray:
+    def to_cm_frame(self, theta_lab: np.ndarray, Ecm: float, Q: float) -> np.ndarray:
         """
         Convert angles from the laboratory (target rest frame) frame to the
         center-of-mass frame.
 
         Args:
             theta_lab: Angles in the laboratory frame in degrees.
-            Elab: Laboratory energy of the projectile in MeV (converted
-                internally to the entrance-channel CM energy).
+            Ecm: Entrance-channel center-of-mass energy in MeV (e.g.
+                ``self.kinematics(Elab).Ecm``), as for :meth:`to_lab_frame`.
             Q: Q-value of the reaction.
         """
         if self.product is None or self.residual is None:
@@ -696,10 +692,7 @@ class Reaction:
                 f"This reaction ({self.reaction_string}) does not have a defined "
                 "product and/or residual."
             )
-        # lab_to_cm_frame expects the entrance-channel CM energy (as does
-        # to_lab_frame); passing Elab gave a wrong rho whenever Q != 0.
-        Ecm = self.target.m0 / (self.target.m0 + self.projectile.m0) * Elab
-        return lab_to_cm_frame(
+        return kin.lab_to_cm_frame(
             theta_lab,
             self.projectile.m0,
             self.target.m0,
@@ -736,7 +729,7 @@ class Reaction:
     def jacobian_lab_to_cm(
         self,
         theta_cm: np.ndarray,
-        Elab: float,
+        kinematics: ChannelKinematics,
         Q: float | None = None,
         relativistic: bool = False,
     ) -> np.ndarray:
@@ -747,7 +740,10 @@ class Reaction:
 
         Args:
             theta_cm: Center-of-mass angles of the product in degrees.
-            Elab: Laboratory kinetic energy of the projectile in MeV.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
             Q: Q-value in MeV including any excitation energies; defaults to
                 the ground-state ``self.Q``.
             relativistic: Use exact relativistic two-body kinematics instead
@@ -758,13 +754,15 @@ class Reaction:
             ``dOmega_lab / dOmega_cm`` at each angle.
         """
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "jacobian_lab_to_cm")
-        return jacobian_lab_to_cm(theta_cm, ma, mb, mc, md, Elab, Q, relativistic)
+        return kin.jacobian_lab_to_cm(
+            theta_cm, ma, mb, mc, md, kinematics, Q, relativistic
+        )
 
     def dsigma_lab_to_cm(
         self,
         xs_lab: np.ndarray,
         theta_lab: np.ndarray,
-        Elab: float,
+        kinematics: ChannelKinematics,
         Q: float | None = None,
         relativistic: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -775,7 +773,10 @@ class Reaction:
         Args:
             xs_lab: ``dsigma/dOmega_lab`` at ``theta_lab``.
             theta_lab: Laboratory angles of the product in degrees.
-            Elab: Laboratory kinetic energy of the projectile in MeV.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
             Q: Q-value in MeV including any excitation energies; defaults to
                 the ground-state ``self.Q``.
             relativistic: Use exact relativistic two-body kinematics.
@@ -784,15 +785,15 @@ class Reaction:
             ``(xs_cm, theta_cm)`` with ``theta_cm`` in degrees.
         """
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_lab_to_cm")
-        return dsigma_lab_to_cm(
-            xs_lab, theta_lab, ma, mb, mc, md, Elab, Q, relativistic
+        return kin.dsigma_lab_to_cm(
+            xs_lab, theta_lab, ma, mb, mc, md, kinematics, Q, relativistic
         )
 
     def dsigma_cm_to_lab(
         self,
         xs_cm: np.ndarray,
         theta_cm: np.ndarray,
-        Elab: float,
+        kinematics: ChannelKinematics,
         Q: float | None = None,
         relativistic: bool = False,
     ) -> tuple[np.ndarray, np.ndarray]:
@@ -803,7 +804,10 @@ class Reaction:
         Args:
             xs_cm: ``dsigma/dOmega_cm`` at ``theta_cm``.
             theta_cm: Center-of-mass angles of the product in degrees.
-            Elab: Laboratory kinetic energy of the projectile in MeV.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
             Q: Q-value in MeV including any excitation energies; defaults to
                 the ground-state ``self.Q``.
             relativistic: Use exact relativistic two-body kinematics.
@@ -812,7 +816,9 @@ class Reaction:
             ``(xs_lab, theta_lab)`` with ``theta_lab`` in degrees.
         """
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_cm_to_lab")
-        return dsigma_cm_to_lab(xs_cm, theta_cm, ma, mb, mc, md, Elab, Q, relativistic)
+        return kin.dsigma_cm_to_lab(
+            xs_cm, theta_cm, ma, mb, mc, md, kinematics, Q, relativistic
+        )
 
     def __repr__(self) -> str:
         """
