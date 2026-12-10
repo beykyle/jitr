@@ -127,10 +127,21 @@ def _rho(ma: float, mb: float, mc: float, md: float, E: float, Q: float) -> floa
     ``E`` is the entrance-channel center-of-mass kinetic energy, so ``E + Q``
     is the exit-channel center-of-mass kinetic energy.
     """
-    rho = np.sqrt(ma * mc / (mb * md) * E / (E + Q))
+    rho = _rho_unchecked(ma, mb, mc, md, E, Q)
     if rho >= 1:
         raise ValueError("rho must be < 1 for valid angle conversion.")
-    return float(rho)
+    return rho
+
+
+def _rho_unchecked(
+    ma: float, mb: float, mc: float, md: float, E: float, Q: float
+) -> float:
+    """``rho = sqrt(ma*mc/(mb*md) * E/(E+Q))`` with ``E`` the entrance CM energy."""
+    if E <= 0.0:
+        raise ValueError("The entrance-channel CM energy must be positive.")
+    if E + Q <= 0.0:
+        raise ValueError("Exit channel is closed (Ecm + Q <= 0).")
+    return float(np.sqrt(ma * mc / (mb * md) * E / (E + Q)))
 
 
 def _validate_angles(angles: npt.ArrayLike, var_name: str) -> None:
@@ -157,12 +168,13 @@ def cm_to_lab_frame(
         mb: Mass of target ``b``.
         mc: Mass of ejectile ``c``.
         md: Mass of recoil ``d``.
-        E: Entrance-channel center-of-mass kinetic energy in MeV. The factor
+        E: Entrance-channel center-of-mass kinetic energy in MeV (e.g.
+            ``ChannelKinematics.Ecm``). The factor
             ``rho = sqrt(ma*mc/(mb*md) * E/(E+Q))`` is the ratio of the CM
             velocity to the ejectile's CM-frame speed only when ``E`` is the
             CM energy, since ``E + Q`` is then the exit-channel CM energy. For
-            ``Q = 0`` the choice cancels; for ``Q != 0`` passing the lab energy
-            gives a slightly wrong ``rho``. Use ``Ecm = mb/(ma+mb) * Elab``.
+            ``Q = 0`` the choice cancels; for ``Q != 0`` passing the lab
+            energy gives a slightly wrong ``rho``.
         Q: Reaction Q-value in MeV (including any excitation energy of the
             products).
 
@@ -196,12 +208,13 @@ def lab_to_cm_frame(
         mb: Mass of target ``b``.
         mc: Mass of ejectile ``c``.
         md: Mass of recoil ``d``.
-        E: Entrance-channel center-of-mass kinetic energy in MeV. The factor
+        E: Entrance-channel center-of-mass kinetic energy in MeV (e.g.
+            ``ChannelKinematics.Ecm``). The factor
             ``rho = sqrt(ma*mc/(mb*md) * E/(E+Q))`` is the ratio of the CM
             velocity to the ejectile's CM-frame speed only when ``E`` is the
             CM energy, since ``E + Q`` is then the exit-channel CM energy. For
-            ``Q = 0`` the choice cancels; for ``Q != 0`` passing the lab energy
-            gives a slightly wrong ``rho``. Use ``Ecm = mb/(ma+mb) * Elab``.
+            ``Q = 0`` the choice cancels; for ``Q != 0`` passing the lab
+            energy gives a slightly wrong ``rho``.
         Q: Reaction Q-value in MeV (including any excitation energy of the
             products).
 
@@ -236,31 +249,30 @@ def _frame_boost(
     mb: float,
     mc: float,
     md: float,
-    Elab: float,
+    kinematics: ChannelKinematics,
     Q: float,
     relativistic: bool = False,
 ) -> tuple[float, float]:
     """Return ``(g, gamma)`` describing the CM -> lab boost of ejectile ``c``.
 
     ``g`` is the CM-frame velocity divided by the ejectile speed in the CM
-    frame and ``gamma`` is the Lorentz factor of the CM frame. In the
-    non-relativistic case ``gamma = 1`` and ``g`` is the usual ``rho``
-    evaluated at ``Ecm = mb / (ma + mb) * Elab`` (the convention used by
-    :func:`semi_relativistic_kinematics` and :func:`classical_kinematics`).
+    frame and ``gamma`` is the Lorentz factor of the CM frame.
 
-    In the relativistic case the exact two-body kinematics are used with the
-    residual mass taken as ``ma + mb - mc - Q``, so that ``Q`` (which may
-    include excitation energies) fixes the exit channel; ``md`` is then not
-    used.
+    * Non-relativistic: ``gamma = 1`` and ``g = rho`` evaluated at
+      ``kinematics.Ecm`` (``kinematics.Elab`` is not used), exactly as in
+      :func:`cm_to_lab_frame` / :func:`lab_to_cm_frame`.
+    * Relativistic: exact two-body kinematics from the invariant
+      ``s = (ma + mb)^2 + 2 mb Elab`` with ``Elab = kinematics.Elab``
+      (``kinematics.Ecm`` is not used). The residual mass is taken as
+      ``ma + mb - mc - Q``, so that ``Q`` (which may include excitation
+      energies) fixes the exit channel; ``md`` is then not used.
     """
-    if Elab <= 0.0:
-        raise ValueError("Elab must be positive.")
     if not relativistic:
-        Ecm = mb / (ma + mb) * Elab
-        if Ecm + Q <= 0.0:
-            raise ValueError("Exit channel is closed (Ecm + Q <= 0).")
-        return float(np.sqrt(ma * mc / (mb * md) * Ecm / (Ecm + Q))), 1.0
+        return _rho_unchecked(ma, mb, mc, md, kinematics.Ecm, Q), 1.0
 
+    Elab = kinematics.Elab
+    if Elab <= 0.0:
+        raise ValueError("kinematics.Elab must be positive.")
     md_star = ma + mb - mc - Q
     e_tot = Elab + ma + mb
     p_lab = np.sqrt(Elab * (Elab + 2.0 * ma))
@@ -316,7 +328,7 @@ def jacobian_lab_to_cm(
     mb: float,
     mc: float,
     md: float,
-    Elab: float,
+    kinematics: ChannelKinematics,
     Q: float = 0.0,
     relativistic: bool = False,
 ) -> FloatArray:
@@ -343,8 +355,10 @@ def jacobian_lab_to_cm(
         \qquad
         \rho = \sqrt{\frac{m_a m_c}{m_b m_d} \frac{E_{cm}}{E_{cm} + Q}},
 
-    with :math:`E_{cm} = m_b E_{lab} / (m_a + m_b)`; this is the same
-    :math:`\rho` used by :func:`cm_to_lab_frame` and :func:`lab_to_cm_frame`.
+    with :math:`E_{cm}` = ``kinematics.Ecm`` (the entrance-channel CM energy
+    supplied by the caller); this is the same :math:`\rho` used by
+    :func:`cm_to_lab_frame` and :func:`lab_to_cm_frame`, and it does not
+    depend on how ``Ecm`` was obtained from ``Elab``.
     The more commonly quoted ratio
     :math:`(d\sigma/d\Omega_{lab}) / (d\sigma/d\Omega_{cm})
     = (1 + \rho^2 + 2\rho\cos\theta_{cm})^{3/2} / |1 + \rho\cos\theta_{cm}|`
@@ -363,7 +377,8 @@ def jacobian_lab_to_cm(
 
     where :math:`\gamma` is the Lorentz factor of the CM frame and
     :math:`g = \beta_{cm} / \beta^*_c` is the CM velocity over the ejectile
-    velocity in the CM frame; the residual mass is taken as
+    velocity in the CM frame, computed from the invariant mass with
+    :math:`E_{lab}` = ``kinematics.Elab``; the residual mass is taken as
     ``ma + mb - mc - Q``. This reduces to the non-relativistic form when
     :math:`\gamma \to 1`. Note that jitr's ``semi_relativistic_kinematics``
     (Ingemarsson 1974) concerns the wavenumber and reduced mass only; it does
@@ -384,7 +399,11 @@ def jacobian_lab_to_cm(
         mb: Mass of target ``b`` in MeV/c^2.
         mc: Mass of ejectile ``c`` in MeV/c^2.
         md: Mass of recoil ``d`` in MeV/c^2.
-        Elab: Laboratory kinetic energy of the projectile in MeV.
+        kinematics: Entrance-channel kinematics, e.g. from
+            :func:`classical_kinematics` or
+            :func:`semi_relativistic_kinematics`. The non-relativistic path
+            uses only ``kinematics.Ecm``; the relativistic path uses only
+            ``kinematics.Elab``.
         Q: Reaction Q-value in MeV, including any excitation energies.
         relativistic: Use exact relativistic two-body kinematics.
 
@@ -392,7 +411,7 @@ def jacobian_lab_to_cm(
         ``dOmega_lab / dOmega_cm`` at each CM angle.
     """
     _validate_angles(angles_cm_deg, "angles_cm_deg")
-    g, gamma = _frame_boost(ma, mb, mc, md, Elab, Q, relativistic)
+    g, gamma = _frame_boost(ma, mb, mc, md, kinematics, Q, relativistic)
     theta_cm = np.deg2rad(np.asarray(angles_cm_deg, dtype=float))
     return _jacobian_from_cm_rad(theta_cm, g, gamma)
 
@@ -404,7 +423,7 @@ def dsigma_lab_to_cm(
     mb: float,
     mc: float,
     md: float,
-    Elab: float,
+    kinematics: ChannelKinematics,
     Q: float = 0.0,
     relativistic: bool = False,
 ) -> tuple[FloatArray, FloatArray]:
@@ -423,7 +442,11 @@ def dsigma_lab_to_cm(
         mb: Mass of target ``b`` in MeV/c^2.
         mc: Mass of ejectile ``c`` in MeV/c^2.
         md: Mass of recoil ``d`` in MeV/c^2.
-        Elab: Laboratory kinetic energy of the projectile in MeV.
+        kinematics: Entrance-channel kinematics, e.g. from
+            :func:`classical_kinematics` or
+            :func:`semi_relativistic_kinematics`. The non-relativistic path
+            uses only ``kinematics.Ecm``; the relativistic path uses only
+            ``kinematics.Elab``.
         Q: Reaction Q-value in MeV, including any excitation energies.
         relativistic: Use exact relativistic two-body kinematics.
 
@@ -431,7 +454,7 @@ def dsigma_lab_to_cm(
         ``(xs_cm, angles_cm_deg)``.
     """
     _validate_angles(angles_lab_deg, "angles_lab_deg")
-    g, gamma = _frame_boost(ma, mb, mc, md, Elab, Q, relativistic)
+    g, gamma = _frame_boost(ma, mb, mc, md, kinematics, Q, relativistic)
     theta_lab = np.deg2rad(np.asarray(angles_lab_deg, dtype=float))
     theta_cm = _lab_to_cm_rad(theta_lab, g, gamma)
     xs_cm = np.asarray(xs_lab, dtype=float) * _jacobian_from_cm_rad(theta_cm, g, gamma)
@@ -445,7 +468,7 @@ def dsigma_cm_to_lab(
     mb: float,
     mc: float,
     md: float,
-    Elab: float,
+    kinematics: ChannelKinematics,
     Q: float = 0.0,
     relativistic: bool = False,
 ) -> tuple[FloatArray, FloatArray]:
@@ -465,7 +488,11 @@ def dsigma_cm_to_lab(
         mb: Mass of target ``b`` in MeV/c^2.
         mc: Mass of ejectile ``c`` in MeV/c^2.
         md: Mass of recoil ``d`` in MeV/c^2.
-        Elab: Laboratory kinetic energy of the projectile in MeV.
+        kinematics: Entrance-channel kinematics, e.g. from
+            :func:`classical_kinematics` or
+            :func:`semi_relativistic_kinematics`. The non-relativistic path
+            uses only ``kinematics.Ecm``; the relativistic path uses only
+            ``kinematics.Elab``.
         Q: Reaction Q-value in MeV, including any excitation energies.
         relativistic: Use exact relativistic two-body kinematics.
 
@@ -473,7 +500,7 @@ def dsigma_cm_to_lab(
         ``(xs_lab, angles_lab_deg)``.
     """
     _validate_angles(angles_cm_deg, "angles_cm_deg")
-    g, gamma = _frame_boost(ma, mb, mc, md, Elab, Q, relativistic)
+    g, gamma = _frame_boost(ma, mb, mc, md, kinematics, Q, relativistic)
     theta_cm = np.deg2rad(np.asarray(angles_cm_deg, dtype=float))
     xs_lab = np.asarray(xs_cm, dtype=float) / _jacobian_from_cm_rad(theta_cm, g, gamma)
     return xs_lab, np.rad2deg(_cm_to_lab_rad(theta_cm, g, gamma))
