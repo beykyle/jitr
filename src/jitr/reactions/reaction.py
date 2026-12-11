@@ -8,12 +8,11 @@ import numpy as np
 import periodictable
 
 from ..utils import constants, mass
+from ..utils import kinematics as kin
 from ..utils.kinematics import (
     ChannelKinematics,
     classical_kinematics,
     classical_kinematics_cm,
-    cm_to_lab_frame,
-    lab_to_cm_frame,
     semi_relativistic_kinematics,
 )
 
@@ -650,7 +649,7 @@ class Reaction:
 
         Args:
             theta_cm: Angles in the center-of-mass frame in degrees.
-            Ecm: Center-of-mass energy.
+            Ecm: Entrance-channel center-of-mass energy in MeV.
             Q: Q-value of the reaction.
         """
         if self.product is None or self.residual is None:
@@ -659,7 +658,7 @@ class Reaction:
                 f"This reaction ({self.reaction_string}) does not have a defined "
                 "product and/or residual."
             )
-        return cm_to_lab_frame(
+        return kin.cm_to_lab_frame(
             theta_cm,
             self.projectile.m0,
             self.target.m0,
@@ -669,14 +668,15 @@ class Reaction:
             Q,
         )
 
-    def to_cm_frame(self, theta_lab: np.ndarray, Elab: float, Q: float) -> np.ndarray:
+    def to_cm_frame(self, theta_lab: np.ndarray, Ecm: float, Q: float) -> np.ndarray:
         """
         Convert angles from the laboratory (target rest frame) frame to the
         center-of-mass frame.
 
         Args:
             theta_lab: Angles in the laboratory frame in degrees.
-            Elab: Laboratory energy.
+            Ecm: Entrance-channel center-of-mass energy in MeV (e.g.
+                ``self.kinematics(Elab).Ecm``), as for :meth:`to_lab_frame`.
             Q: Q-value of the reaction.
         """
         if self.product is None or self.residual is None:
@@ -685,14 +685,132 @@ class Reaction:
                 f"This reaction ({self.reaction_string}) does not have a defined "
                 "product and/or residual."
             )
-        return lab_to_cm_frame(
+        return kin.lab_to_cm_frame(
             theta_lab,
             self.projectile.m0,
             self.target.m0,
             self.product.m0,
             self.residual.m0,
-            Elab,
+            Ecm,
             Q,
+        )
+
+    def _frame_masses_and_Q(
+        self, Q: float | None, caller: str
+    ) -> tuple[float, float, float, float, float]:
+        """Return ``(ma, mb, mc, md, Q)`` for the lab/CM transformations."""
+        if self.product is None or self.residual is None:
+            raise ValueError(
+                f"{caller}() requires both product and residual to be defined. "
+                f"This reaction ({self.reaction_string}) does not have a defined "
+                "product and/or residual."
+            )
+        if Q is None:
+            if self.Q is None:
+                raise ValueError(
+                    f"{caller}() requires a Q-value; this reaction has Q=None."
+                )
+            Q = self.Q
+        return (
+            self.projectile.m0,
+            self.target.m0,
+            self.product.m0,
+            self.residual.m0,
+            Q,
+        )
+
+    def jacobian_lab_to_cm(
+        self,
+        theta_cm: np.ndarray,
+        kinematics: ChannelKinematics,
+        Q: float | None = None,
+        relativistic: bool = False,
+    ) -> np.ndarray:
+        """
+        Solid-angle Jacobian ``dOmega_lab / dOmega_cm`` for the product, so
+        that ``dsigma/dOmega_cm = J * dsigma/dOmega_lab``. See
+        :func:`jitr.utils.kinematics.jacobian_lab_to_cm`.
+
+        Args:
+            theta_cm: Center-of-mass angles of the product in degrees.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
+            Q: Q-value in MeV including any excitation energies; defaults to
+                the ground-state ``self.Q``.
+            relativistic: Use exact relativistic two-body kinematics instead
+                of the non-relativistic form (default) used by
+                :meth:`to_lab_frame` and :meth:`to_cm_frame`.
+
+        Returns:
+            ``dOmega_lab / dOmega_cm`` at each angle.
+        """
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "jacobian_lab_to_cm")
+        return kin.jacobian_lab_to_cm(
+            theta_cm, ma, mb, mc, md, kinematics, Q, relativistic
+        )
+
+    def dsigma_lab_to_cm(
+        self,
+        xs_lab: np.ndarray,
+        theta_lab: np.ndarray,
+        kinematics: ChannelKinematics,
+        Q: float | None = None,
+        relativistic: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Transform a lab-frame differential cross section of the product to
+        the CM frame. See :func:`jitr.utils.kinematics.dsigma_lab_to_cm`.
+
+        Args:
+            xs_lab: ``dsigma/dOmega_lab`` at ``theta_lab``.
+            theta_lab: Laboratory angles of the product in degrees.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
+            Q: Q-value in MeV including any excitation energies; defaults to
+                the ground-state ``self.Q``.
+            relativistic: Use exact relativistic two-body kinematics.
+
+        Returns:
+            ``(xs_cm, theta_cm)`` with ``theta_cm`` in degrees.
+        """
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_lab_to_cm")
+        return kin.dsigma_lab_to_cm(
+            xs_lab, theta_lab, ma, mb, mc, md, kinematics, Q, relativistic
+        )
+
+    def dsigma_cm_to_lab(
+        self,
+        xs_cm: np.ndarray,
+        theta_cm: np.ndarray,
+        kinematics: ChannelKinematics,
+        Q: float | None = None,
+        relativistic: bool = False,
+    ) -> tuple[np.ndarray, np.ndarray]:
+        """
+        Transform a CM-frame differential cross section of the product to
+        the lab frame. See :func:`jitr.utils.kinematics.dsigma_cm_to_lab`.
+
+        Args:
+            xs_cm: ``dsigma/dOmega_cm`` at ``theta_cm``.
+            theta_cm: Center-of-mass angles of the product in degrees.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
+            Q: Q-value in MeV including any excitation energies; defaults to
+                the ground-state ``self.Q``.
+            relativistic: Use exact relativistic two-body kinematics.
+
+        Returns:
+            ``(xs_lab, theta_lab)`` with ``theta_lab`` in degrees.
+        """
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_cm_to_lab")
+        return kin.dsigma_cm_to_lab(
+            xs_cm, theta_cm, ma, mb, mc, md, kinematics, Q, relativistic
         )
 
     def __repr__(self) -> str:
