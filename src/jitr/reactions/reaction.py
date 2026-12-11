@@ -4,17 +4,18 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
+import jax
 import numpy as np
 import periodictable
+from numpy.typing import ArrayLike
 
 from .._types import ArrayOrScalar
 from ..utils import constants, mass
+from ..utils import kinematics as kin
 from ..utils.kinematics import (
     ChannelKinematics,
     classical_kinematics,
     classical_kinematics_cm,
-    cm_to_lab_frame,
-    lab_to_cm_frame,
     semi_relativistic_kinematics,
 )
 
@@ -650,15 +651,24 @@ class Reaction:
             Zz=self.residual.Z * self.product.Z,
         )
 
-    def to_lab_frame(self, theta_cm: np.ndarray, Ecm: float, Q: float) -> np.ndarray:
+    def to_lab_frame(
+        self, theta_cm: ArrayLike, Ecm: ArrayLike, Q: ArrayLike, check: bool = False
+    ) -> jax.Array:
         """
         Convert angles from the center-of-mass frame to the laboratory frame
-        (target rest frame).
+        (target rest frame). See :func:`jitr.utils.kinematics.cm_to_lab_frame`.
+
+        Jit compatible and vectorized (see :mod:`jitr.utils.kinematics`):
+        energies broadcast along the leading axes, so the result has shape
+        ``(*E_shape, *angles_shape)``; invalid entries are NaN unless
+        ``check=True``.
 
         Args:
             theta_cm: Angles in the center-of-mass frame in degrees.
-            Ecm: Center-of-mass energy.
+            Ecm: Entrance-channel center-of-mass energy in MeV, scalar or
+                array.
             Q: Q-value of the reaction.
+            check: Raise ``ValueError`` (outside jit) instead of NaN.
         """
         if self.product is None or self.residual is None:
             raise ValueError(
@@ -666,7 +676,7 @@ class Reaction:
                 f"This reaction ({self.reaction_string}) does not have a defined "
                 "product and/or residual."
             )
-        return cm_to_lab_frame(
+        return kin.cm_to_lab_frame(
             theta_cm,
             self.projectile.m0,
             self.target.m0,
@@ -674,17 +684,28 @@ class Reaction:
             self.residual.m0,
             Ecm,
             Q,
+            check=check,
         )
 
-    def to_cm_frame(self, theta_lab: np.ndarray, Elab: float, Q: float) -> np.ndarray:
+    def to_cm_frame(
+        self, theta_lab: ArrayLike, Ecm: ArrayLike, Q: ArrayLike, check: bool = False
+    ) -> jax.Array:
         """
         Convert angles from the laboratory (target rest frame) frame to the
-        center-of-mass frame.
+        center-of-mass frame. See :func:`jitr.utils.kinematics.lab_to_cm_frame`;
+        entries where the map is double valued (``rho >= 1``) are NaN.
+
+        Jit compatible and vectorized (see :mod:`jitr.utils.kinematics`):
+        energies broadcast along the leading axes, so the result has shape
+        ``(*E_shape, *angles_shape)``; invalid entries are NaN unless
+        ``check=True``.
 
         Args:
             theta_lab: Angles in the laboratory frame in degrees.
-            Elab: Laboratory energy.
+            Ecm: Entrance-channel center-of-mass energy in MeV (e.g.
+                ``self.kinematics(Elab).Ecm``), as for :meth:`to_lab_frame`.
             Q: Q-value of the reaction.
+            check: Raise ``ValueError`` (outside jit) instead of NaN.
         """
         if self.product is None or self.residual is None:
             raise ValueError(
@@ -692,14 +713,141 @@ class Reaction:
                 f"This reaction ({self.reaction_string}) does not have a defined "
                 "product and/or residual."
             )
-        return lab_to_cm_frame(
+        return kin.lab_to_cm_frame(
             theta_lab,
             self.projectile.m0,
             self.target.m0,
             self.product.m0,
             self.residual.m0,
-            Elab,
+            Ecm,
             Q,
+            check=check,
+        )
+
+    def _frame_masses_and_Q(
+        self, Q: ArrayLike | None, caller: str
+    ) -> tuple[float, float, float, float, ArrayLike]:
+        """Return ``(ma, mb, mc, md, Q)`` for the lab/CM transformations."""
+        if self.product is None or self.residual is None:
+            raise ValueError(
+                f"{caller}() requires both product and residual to be defined. "
+                f"This reaction ({self.reaction_string}) does not have a defined "
+                "product and/or residual."
+            )
+        if Q is None:
+            if self.Q is None:
+                raise ValueError(
+                    f"{caller}() requires a Q-value; this reaction has Q=None."
+                )
+            Q = self.Q
+        return (
+            self.projectile.m0,
+            self.target.m0,
+            self.product.m0,
+            self.residual.m0,
+            Q,
+        )
+
+    def jacobian_lab_to_cm(
+        self,
+        theta_cm: ArrayLike,
+        kinematics: ChannelKinematics,
+        Q: ArrayLike | None = None,
+        relativistic: bool = False,
+        check: bool = False,
+    ) -> jax.Array:
+        """
+        Solid-angle Jacobian ``dOmega_lab / dOmega_cm`` for the product, so
+        that ``dsigma/dOmega_cm = J * dsigma/dOmega_lab``. See
+        :func:`jitr.utils.kinematics.jacobian_lab_to_cm`.
+
+        Args:
+            theta_cm: Center-of-mass angles of the product in degrees.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
+            Q: Q-value in MeV including any excitation energies; defaults to
+                the ground-state ``self.Q``.
+            relativistic: Use exact relativistic two-body kinematics instead
+                of the non-relativistic form (default) used by
+                :meth:`to_lab_frame` and :meth:`to_cm_frame`.
+            check: Raise ``ValueError`` (outside jit) instead of NaN.
+
+        Returns:
+            ``dOmega_lab / dOmega_cm``, shape ``(*E_shape, *angles_shape)``.
+        """
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "jacobian_lab_to_cm")
+        return kin.jacobian_lab_to_cm(
+            theta_cm, ma, mb, mc, md, kinematics, Q, relativistic, check=check
+        )
+
+    def dsigma_lab_to_cm(
+        self,
+        xs_lab: ArrayLike,
+        theta_lab: ArrayLike,
+        kinematics: ChannelKinematics,
+        Q: ArrayLike | None = None,
+        relativistic: bool = False,
+        check: bool = False,
+    ) -> tuple[jax.Array, jax.Array]:
+        """
+        Transform a lab-frame differential cross section of the product to
+        the CM frame. See :func:`jitr.utils.kinematics.dsigma_lab_to_cm`.
+
+        Args:
+            xs_lab: ``dsigma/dOmega_lab`` at ``theta_lab``.
+            theta_lab: Laboratory angles of the product in degrees.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
+            Q: Q-value in MeV including any excitation energies; defaults to
+                the ground-state ``self.Q``.
+            relativistic: Use exact relativistic two-body kinematics.
+            check: Raise ``ValueError`` (outside jit) instead of NaN.
+
+        Returns:
+            ``(xs_cm, theta_cm)`` with ``theta_cm`` in degrees, each of shape
+            ``(*E_shape, *angles_shape)``.
+        """
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_lab_to_cm")
+        return kin.dsigma_lab_to_cm(
+            xs_lab, theta_lab, ma, mb, mc, md, kinematics, Q, relativistic, check=check
+        )
+
+    def dsigma_cm_to_lab(
+        self,
+        xs_cm: np.ndarray,
+        theta_cm: ArrayLike,
+        kinematics: ChannelKinematics,
+        Q: ArrayLike | None = None,
+        relativistic: bool = False,
+        check: bool = False,
+    ) -> tuple[jax.Array, jax.Array]:
+        """
+        Transform a CM-frame differential cross section of the product to
+        the lab frame. See :func:`jitr.utils.kinematics.dsigma_cm_to_lab`.
+
+        Args:
+            xs_cm: ``dsigma/dOmega_cm`` at ``theta_cm``.
+            theta_cm: Center-of-mass angles of the product in degrees.
+            kinematics: Entrance-channel kinematics, e.g.
+                ``self.kinematics(Elab)``. The non-relativistic path uses
+                ``kinematics.Ecm``; the relativistic path uses
+                ``kinematics.Elab``.
+            Q: Q-value in MeV including any excitation energies; defaults to
+                the ground-state ``self.Q``.
+            relativistic: Use exact relativistic two-body kinematics.
+            check: Raise ``ValueError`` (outside jit) instead of NaN.
+
+        Returns:
+            ``(xs_lab, theta_lab)`` with ``theta_lab`` in degrees, each of
+            shape ``(*E_shape, *angles_shape)``.
+        """
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_cm_to_lab")
+        return kin.dsigma_cm_to_lab(
+            xs_cm, theta_cm, ma, mb, mc, md, kinematics, Q, relativistic, check=check
         )
 
     def __repr__(self) -> str:
