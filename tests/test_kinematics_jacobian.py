@@ -1,5 +1,7 @@
 """Tests for the lab <-> CM solid-angle Jacobian and frame round trips."""
 
+import jax
+import jax.numpy as jnp
 import numpy as np
 import pytest
 from numpy.testing import assert_allclose
@@ -250,13 +252,20 @@ def test_regression_n_12C_14MeV_15deg_lab():
     assert abs(xs_rel[0] / xs_cm[0] - 1) < 5e-3
 
 
-def test_lab_to_cm_requires_single_valued_map():
+def test_lab_to_cm_double_valued_is_nan_or_raises():
+    """rho >= 1: lab -> CM is NaN under the default, ValueError with check."""
     k = _kin_masses(2.0, 1.0)
-    with pytest.raises(ValueError):
-        dsigma_lab_to_cm([1.0], [10.0], 2.0, 1.0, 2.0, 1.0, k, 0.0)
+    xs_cm, cm = dsigma_lab_to_cm([1.0], [10.0], 2.0, 1.0, 2.0, 1.0, k, 0.0)
+    assert np.isnan(xs_cm).all() and np.isnan(cm).all()
+    assert np.isnan(lab_to_cm_frame([10.0], 2.0, 1.0, 2.0, 1.0, 5.0, 0.0)).all()
+    with pytest.raises(ValueError, match="double valued"):
+        dsigma_lab_to_cm([1.0], [10.0], 2.0, 1.0, 2.0, 1.0, k, 0.0, check=True)
+    with pytest.raises(ValueError, match="double valued"):
+        lab_to_cm_frame([10.0], 2.0, 1.0, 2.0, 1.0, 5.0, 0.0, check=True)
     # cm -> lab is fine for rho > 1
     xs_lab, lab = dsigma_cm_to_lab([1.0], [10.0], 2.0, 1.0, 2.0, 1.0, k, 0.0)
     assert np.isfinite(xs_lab).all() and np.isfinite(lab).all()
+    assert np.isfinite(cm_to_lab_frame([10.0], 2.0, 1.0, 2.0, 1.0, 5.0, 0.0)).all()
 
 
 def test_reaction_methods_need_product_and_residual():
@@ -313,15 +322,204 @@ def test_kinematics_fields_used_by_each_path():
     )
 
 
-def test_array_valued_kinematics_rejected():
-    """ChannelKinematics over an energy grid is not a single frame boost."""
-    rxn = Reaction((12, 6), (1, 0), process="El")
-    k = rxn.kinematics(np.array([10.0, 14.0]))
-    with pytest.raises(ValueError, match="single energy"):
-        rxn.jacobian_lab_to_cm(np.array([30.0]), k)
-    # a 0-d array is a single energy and is accepted
-    k0 = rxn.kinematics(np.asarray(14.0))
-    assert_allclose(
-        rxn.jacobian_lab_to_cm(np.array([30.0]), k0),
-        rxn.jacobian_lab_to_cm(np.array([30.0]), rxn.kinematics(14.0)),
+# ---------------------------------------------------------------------------
+# JAX: autodiff, vectorization over energies, jit, NaN masking
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("relativistic", [False, True])
+@pytest.mark.parametrize(
+    "target,Elab,Q",
+    [((12, 6), 14.0, 0.0), ((12, 6), 200.0, 0.0), *PN_CASES],
+)
+def test_jacobian_equals_autodiff(target, Elab, Q, relativistic):
+    """J equals jax.grad of cos(theta_lab) with respect to cos(theta_cm)."""
+    rxn = Reaction(target, (1, 0), process="El") if Q == 0.0 else _pn(target)
+    ma, mb, mc, md = _masses(rxn)
+    k = _k(rxn, Elab)
+
+    def cos_lab(c):
+        theta = jnp.rad2deg(jnp.arccos(c))
+        _, lab = dsigma_cm_to_lab(1.0, theta, ma, mb, mc, md, k, Q, relativistic)
+        return jnp.cos(jnp.deg2rad(lab))
+
+    c = jnp.cos(jnp.deg2rad(jnp.linspace(5.0, 175.0, 35)))
+    J_ad = jax.vmap(jax.grad(cos_lab))(c)
+    J = jacobian_lab_to_cm(
+        jnp.rad2deg(jnp.arccos(c)), ma, mb, mc, md, k, Q, relativistic
     )
+    assert_allclose(J, J_ad, rtol=1e-12)
+
+
+ELAB_GRID = np.array([10.0, 14.0, 35.0, 65.0])
+ANGLES = np.array([0.0, 15.0, 60.0, 120.0, 180.0])
+
+
+def _all_outputs(rxn, k, Q, relativistic):
+    xs = 1.0 + np.cos(np.deg2rad(ANGLES))
+    return (
+        rxn.jacobian_lab_to_cm(ANGLES, k, Q, relativistic),
+        *rxn.dsigma_lab_to_cm(xs, ANGLES, k, Q, relativistic),
+        *rxn.dsigma_cm_to_lab(xs, ANGLES, k, Q, relativistic),
+        rxn.to_lab_frame(ANGLES, k.Ecm, Q),
+        rxn.to_cm_frame(ANGLES, k.Ecm, Q),
+    )
+
+
+@pytest.mark.parametrize("relativistic", [False, True])
+@pytest.mark.parametrize("target,Q", [((12, 6), 0.0), ((14, 6), -2.94)])
+def test_broadcast_over_energies_equals_loop(target, Q, relativistic):
+    rxn = Reaction(target, (1, 0), process="El") if Q == 0.0 else _pn(target)
+    grid = _all_outputs(rxn, rxn.kinematics(ELAB_GRID), Q, relativistic)
+    for i, E in enumerate(ELAB_GRID):
+        single = _all_outputs(rxn, rxn.kinematics(float(E)), Q, relativistic)
+        for got, ref in zip(grid, single, strict=True):
+            assert got.shape == (ELAB_GRID.size, ANGLES.size)
+            assert_allclose(got[i], ref, rtol=1e-14, atol=1e-12)
+
+
+@pytest.mark.parametrize("relativistic", [False, True])
+def test_output_shapes(relativistic):
+    rxn = _pn((14, 6))
+    theta = np.linspace(0.0, 170.0, 6)
+    theta_2d = theta.reshape(2, 3)
+    for E, e_shape in [
+        (35.0, ()),
+        (np.asarray(35.0), ()),
+        (np.array([20.0, 35.0, 50.0]), (3,)),
+        (np.array([[20.0, 35.0], [50.0, 65.0]]), (2, 2)),
+    ]:
+        k = rxn.kinematics(E)
+        for th in (theta, theta_2d):
+            outputs = (
+                rxn.jacobian_lab_to_cm(th, k, -2.94, relativistic),
+                *rxn.dsigma_lab_to_cm(1.0, th, k, -2.94, relativistic),
+                *rxn.dsigma_cm_to_lab(np.ones(th.shape), th, k, -2.94, relativistic),
+                rxn.to_lab_frame(th, k.Ecm, -2.94),
+                rxn.to_cm_frame(th, k.Ecm, -2.94),
+            )
+            for o in outputs:
+                assert o.shape == (*e_shape, *th.shape)
+                assert o.dtype == jnp.float64
+    # Q can vary with energy and broadcasts with it
+    k = rxn.kinematics(np.array([20.0, 35.0]))
+    J = rxn.jacobian_lab_to_cm(theta, k, np.array([-2.94, 0.0]))
+    assert J.shape == (2, theta.size)
+    assert_allclose(J[1], rxn.jacobian_lab_to_cm(theta, rxn.kinematics(35.0), 0.0))
+
+
+def test_scalar_energy_matches_previous_numpy_results():
+    """Scalar energies reproduce the former NumPy implementation."""
+    rxn = _pn((14, 6))
+    ma, mb, mc, md = _masses(rxn)
+    Ecm = rxn.kinematics(35.0).Ecm
+    rho = np.sqrt(ma * mc / (mb * md) * Ecm / (Ecm + -2.94))
+    th = np.linspace(0.0, 180.0, 19)
+    t = np.deg2rad(th)
+    lab_np = np.rad2deg(np.arctan2(np.sin(t), rho + np.cos(t)))
+    tl = np.deg2rad(th)
+    kk = rho * np.cos(tl) + np.sqrt(np.clip(1 - (rho * np.sin(tl)) ** 2, 0, None))
+    cm_np = np.rad2deg(np.arctan2(kk * np.sin(tl), kk * np.cos(tl) - rho))
+    assert_allclose(cm_to_lab_frame(th, ma, mb, mc, md, Ecm, -2.94), lab_np, atol=1e-12)
+    assert_allclose(lab_to_cm_frame(th, ma, mb, mc, md, Ecm, -2.94), cm_np, atol=1e-12)
+    assert cm_to_lab_frame(th, ma, mb, mc, md, Ecm, -2.94).shape == th.shape
+
+
+@pytest.mark.parametrize("relativistic", [False, True])
+def test_jit_matches_eager(relativistic):
+    rxn = _pn((208, 82))
+    ma, mb, mc, md = _masses(rxn)
+    k = rxn.kinematics(np.array([30.0, 45.0, 60.0]))
+    th = np.linspace(0.0, 180.0, 13)
+    xs = 1.0 + np.cos(np.deg2rad(th))
+    fns = [
+        (jacobian_lab_to_cm, (th, ma, mb, mc, md, k, -18.8)),
+        (dsigma_lab_to_cm, (xs, th, ma, mb, mc, md, k, -18.8)),
+        (dsigma_cm_to_lab, (xs, th, ma, mb, mc, md, k, -18.8)),
+    ]
+    for f, args in fns:
+        eager = f(*args, relativistic=relativistic)
+        jitted = jax.jit(f, static_argnames=("relativistic", "check"))(
+            *args, relativistic=relativistic
+        )
+        for a, b in zip(jax.tree.leaves(eager), jax.tree.leaves(jitted), strict=True):
+            assert_allclose(a, b, rtol=1e-14)
+    for f in (cm_to_lab_frame, lab_to_cm_frame):
+        args = (th, ma, mb, mc, md, k.Ecm, -18.8)
+        assert_allclose(jax.jit(f)(*args), f(*args), rtol=1e-14)
+    # Reaction methods jit too (relativistic static)
+    g = jax.jit(rxn.jacobian_lab_to_cm, static_argnames=("relativistic", "check"))
+    assert_allclose(
+        g(th, k, -18.8, relativistic=relativistic),
+        rxn.jacobian_lab_to_cm(th, k, -18.8, relativistic=relativistic),
+        rtol=1e-14,
+    )
+
+
+@pytest.mark.parametrize("relativistic", [False, True])
+def test_nan_masking_closed_channels_and_bad_angles(relativistic):
+    """Below threshold rows and out-of-range angles are NaN; others are not."""
+    rxn = _pn((14, 6))
+    ma, mb, mc, md = _masses(rxn)
+    Elab = np.array([1.0, 2.0, 10.0, 35.0])  # 14C(p,n)IAS threshold ~3.2 MeV
+    k = rxn.kinematics(Elab)
+    th = np.array([10.0, 90.0, 170.0])
+    closed = np.array([True, True, False, False])
+    for out in (
+        jacobian_lab_to_cm(th, ma, mb, mc, md, k, -2.94, relativistic),
+        *dsigma_lab_to_cm(1.0, th, ma, mb, mc, md, k, -2.94, relativistic),
+        *dsigma_cm_to_lab(1.0, th, ma, mb, mc, md, k, -2.94, relativistic),
+    ):
+        assert np.isnan(out[closed]).all()
+        assert np.isfinite(out[~closed]).all()
+    # same values as computing the open energies alone
+    open_only = jacobian_lab_to_cm(
+        th, ma, mb, mc, md, rxn.kinematics(Elab[~closed]), -2.94, relativistic
+    )
+    assert_allclose(
+        jacobian_lab_to_cm(th, ma, mb, mc, md, k, -2.94, relativistic)[~closed],
+        open_only,
+    )
+    # under jit as well
+    jitted = jax.jit(jacobian_lab_to_cm, static_argnames=("relativistic", "check"))
+    J = jitted(th, ma, mb, mc, md, k, -2.94, relativistic=relativistic)
+    assert np.isnan(J[closed]).all() and np.isfinite(J[~closed]).all()
+    # angles outside [0, 180] are NaN, valid neighbours are not
+    k35 = rxn.kinematics(35.0)
+    J = np.asarray(jacobian_lab_to_cm([-5.0, 30.0, 190.0], ma, mb, mc, md, k35, -2.94))
+    assert np.isnan(J[[0, 2]]).all() and np.isfinite(J[1])
+    lab = cm_to_lab_frame([-5.0, 30.0], ma, mb, mc, md, k35.Ecm, -2.94)
+    assert np.isnan(lab[0]) and np.isfinite(lab[1])
+
+
+@pytest.mark.parametrize("relativistic", [False, True])
+def test_check_raises_with_offending_energies(relativistic):
+    rxn = _pn((14, 6))
+    ma, mb, mc, md = _masses(rxn)
+    k = rxn.kinematics(np.array([1.0, 2.0, 10.0, 35.0]))
+    with pytest.raises(ValueError, match="closed") as err:
+        jacobian_lab_to_cm([30.0], ma, mb, mc, md, k, -2.94, relativistic, check=True)
+    label = "Elab" if relativistic else "Ecm"
+    assert label in str(err.value)
+    bad = k.Elab[:2] if relativistic else k.Ecm[:2]
+    for e in np.asarray(bad):
+        assert f"{e:.4g}" in str(err.value)
+    with pytest.raises(ValueError, match="closed"):
+        rxn.dsigma_cm_to_lab([1.0], [30.0], k, -2.94, relativistic, check=True)
+    with pytest.raises(ValueError, match="closed"):
+        rxn.to_cm_frame([30.0], k.Ecm, -2.94, check=True)
+    with pytest.raises(ValueError, match=r"\[0, 180\]"):
+        jacobian_lab_to_cm(
+            [200.0], ma, mb, mc, md, rxn.kinematics(35.0), -2.94, check=True
+        )
+    # valid inputs pass the check and equal the unchecked result
+    k_ok = rxn.kinematics(np.array([10.0, 35.0]))
+    assert_allclose(
+        jacobian_lab_to_cm([30.0], ma, mb, mc, md, k_ok, -2.94, relativistic, True),
+        jacobian_lab_to_cm([30.0], ma, mb, mc, md, k_ok, -2.94, relativistic),
+    )
+    # check=True cannot run on traced values
+    with pytest.raises(ValueError, match="outside jax.jit"):
+        jax.jit(jacobian_lab_to_cm, static_argnames=("relativistic", "check"))(
+            [30.0], ma, mb, mc, md, k_ok, -2.94, relativistic=relativistic, check=True
+        )
