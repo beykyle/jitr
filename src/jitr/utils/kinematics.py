@@ -288,6 +288,8 @@ def _frame_boost(
     ``g`` is the CM-frame velocity divided by the ejectile speed in the CM
     frame and ``gamma`` is the Lorentz factor of the CM frame.
 
+    ``kinematics`` must describe a single energy (scalar ``Elab``/``Ecm``).
+
     * Non-relativistic: ``gamma = 1`` and ``g = rho`` evaluated at
       ``kinematics.Ecm`` (``kinematics.Elab`` is not used), exactly as in
       :func:`cm_to_lab_frame` / :func:`lab_to_cm_frame`.
@@ -297,6 +299,11 @@ def _frame_boost(
       ``ma + mb - mc - Q``, so that ``Q`` (which may include excitation
       energies) fixes the exit channel; ``md`` is then not used.
     """
+    if np.ndim(kinematics.Ecm) != 0 or np.ndim(kinematics.Elab) != 0:
+        raise ValueError(
+            "Frame transformations need kinematics at a single energy; got "
+            "array-valued ChannelKinematics. Call once per energy."
+        )
     if not relativistic:
         return _rho_unchecked(ma, mb, mc, md, kinematics.Ecm, Q), 1.0
 

@@ -311,3 +311,17 @@ def test_kinematics_fields_used_by_each_path():
         jacobian_lab_to_cm(theta, ma, mb, mc, md, bad_ecm, -2.94, relativistic=True),
         rel,
     )
+
+
+def test_array_valued_kinematics_rejected():
+    """ChannelKinematics over an energy grid is not a single frame boost."""
+    rxn = Reaction((12, 6), (1, 0), process="El")
+    k = rxn.kinematics(np.array([10.0, 14.0]))
+    with pytest.raises(ValueError, match="single energy"):
+        rxn.jacobian_lab_to_cm(np.array([30.0]), k)
+    # a 0-d array is a single energy and is accepted
+    k0 = rxn.kinematics(np.asarray(14.0))
+    assert_allclose(
+        rxn.jacobian_lab_to_cm(np.array([30.0]), k0),
+        rxn.jacobian_lab_to_cm(np.array([30.0]), rxn.kinematics(14.0)),
+    )
