@@ -55,14 +55,14 @@ This package is part of the [BAND Framework](https://bandframework.github.io/).
 Please consider citing both this package and the BAND Framework if you use this code in your research. The BibTeX entries are:
 
 ```latex
-@software{Beyer_JITR_2024,
+@software{Beyer_JITR,
 author = {Beyer, Kyle},
 license = {BSD-3-Clause},
 month = oct,
 title = {{JITR}},
 url = {https://github.com/beykyle/jitr},
-version = {1.3.0},
-year = {2024}
+version = {3.0.1},
+year = {2026}
 }
 ```
 
