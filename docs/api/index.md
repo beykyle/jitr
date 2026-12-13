@@ -12,4 +12,5 @@ optical-potentials
 rmatrix
 xs
 convergence
+strength
 ```
