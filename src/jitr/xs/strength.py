@@ -65,6 +65,8 @@ def strength_functions(T, Elab_MeV, k, radius_fm, lmax: int = 2) -> np.ndarray:
         radius_fm: the radius of the penetrabilities (the evaluator's).
     """
     T = np.asarray(T)
+    if T.shape[-1] < lmax + 1:
+        raise ValueError(f"lmax = {lmax} needs T up to l = {lmax}: {T.shape}")
     E_eV = 1e6 * np.asarray(Elab_MeV, float).reshape(-1)
     ka = np.asarray(k, float).reshape(-1) * radius_fm
     v = np.stack([penetrability_factor(l, ka) for l in range(lmax + 1)], axis=-1)
@@ -101,7 +103,9 @@ def low_energy_neutron_observables(
         lmax: largest ``l`` of the strength functions.
 
     Returns:
-        ``{"T": (NE, mesh.lmax + 1), "S": (NE, lmax + 1), "Rprime": (NE,)}``.
+        ``{"T": (NE, lmax + 1), "S": (NE, lmax + 1), "Rprime": (NE,)}``: an
+        ``observables(settings)`` for :func:`jitr.convergence.converge` as is
+        (``T`` and ``S`` keep their shape as ``mesh.lmax`` is refined).
     """
     if reaction.projectile.Z != 0:
         raise ValueError("strength functions are defined for neutrons")
@@ -111,7 +115,7 @@ def low_energy_neutron_observables(
     central, spin_orbit, coulomb = potential(ws.r, reaction, kinematics)
     S = ws.smatrix(Potential(central=central, spin_orbit=spin_orbit, coulomb=coulomb))
     xs = ws.xs_from_smatrix(S)
-    T = transmission_coefficients(ws, S)
+    T = transmission_coefficients(ws, S)[:, : lmax + 1]
     return dict(
         T=T,
         S=strength_functions(T, kinematics.Elab, kinematics.k, radius_fm, lmax),
