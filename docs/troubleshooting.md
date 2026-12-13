@@ -18,7 +18,7 @@ starts:
 ```bash
 export OPENBLAS_NUM_THREADS=1
 # or
-ulimit -s 1048576  # 1 GiB; any finite limit
+ulimit -s 1048576  # 1 GiB, the value tested
 ```
 
 Setting `XLA_FLAGS` to limit XLA's own threads does not help.
