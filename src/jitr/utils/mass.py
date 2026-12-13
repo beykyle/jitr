@@ -69,7 +69,51 @@ def init_mass_db() -> None:
                     how="outer",
                 )
 
-        __MASS_DB__ = mass_excess_table
+        __MASS_MODELS__ += ["ame2020", "ame2020_est"]
+        db = pd.merge(mass_excess_table, read_ame2020(), on=["A", "Z"], how="outer")
+        estimated = db["ame2020_estimated"]
+        db["ame2020_estimated"] = estimated.astype("boolean").fillna(False)
+        __MASS_DB__ = db
+
+
+#: AME2020 mass table (Wang et al., Chin. Phys. C 45, 030003 (2021)), as distributed
+#: by the AMDC: https://www-nds.iaea.org/amdc/ame2020/mass_1.mas20.txt
+AME2020_FILE = "mass_1.mas20.txt"
+
+
+def read_ame2020(path: Path | None = None) -> pd.DataFrame:
+    """Read the AME2020 mass excesses (MeV) with their uncertainties.
+
+    Returns one row per nuclide with columns ``A``, ``Z``, ``ame2020`` and
+    ``err_ame2020`` (measured values only, NaN for an AME estimate),
+    ``ame2020_est`` and ``err_ame2020_est`` (every value, the estimates
+    included) and ``ame2020_estimated`` (True for a '#' value: estimated from
+    systematic trends, not measured).
+    """
+    path = __MASS_DIR__.parent / AME2020_FILE if path is None else path
+    rows = []
+    for line in path.read_text().splitlines()[36:]:
+        try:
+            Z, A = int(line[9:14]), int(line[14:19])
+        except ValueError:
+            continue
+        value, err = line[28:42], line[42:54]
+        rows.append(
+            (
+                A,
+                Z,
+                float(value.replace("#", ".")) * 1e-3,
+                float(err.replace("#", ".")) * 1e-3,
+                "#" in value,
+            )
+        )
+    table = pd.DataFrame(
+        rows, columns=["A", "Z", "ame2020_est", "err_ame2020_est", "ame2020_estimated"]
+    )
+    measured = ~table["ame2020_estimated"]
+    table["ame2020"] = table["ame2020_est"].where(measured)
+    table["err_ame2020"] = table["err_ame2020_est"].where(measured)
+    return table
 
 
 def mass_db_row(A: int, Z: int) -> pd.DataFrame:
@@ -90,6 +134,11 @@ def mass_models() -> list[str]:
 
 def mass_excess(A: int, Z: int, model: str = "ame2020") -> MassResult:
     """Return the mass excess and uncertainty in MeV.
+
+    ``model`` is a column of the mass database (:func:`mass_models`).
+    ``"ame2020"`` holds the measured AME2020 values only (NaN for nuclides
+    AME2020 estimates); ``"ame2020_est"`` adds the estimates, which
+    :func:`is_estimated` flags.
 
     The uncertainty is ``None`` when the mass table does not include an
     uncertainty for the requested model, or when the nuclide is not found.
@@ -238,3 +287,126 @@ def proton_fermi_energy(
         ),
         0.5,
     )
+
+
+def is_estimated(A: int, Z: int) -> bool:
+    """True if the AME2020 mass of ``(A, Z)`` is an estimate ('#' in the table:
+    from systematic trends, not measured); False for a measured mass or a
+    nuclide outside AME2020."""
+    row = mass_db_row(A, Z)
+    return bool(not row.empty and row["ame2020_estimated"].iloc[0])
+
+
+def two_neutron_separation_energy(
+    A: int, Z: int, correlation: str = "independent", **kwargs: str
+) -> MassResult:
+    """Return the two-neutron separation energy and uncertainty in MeV.
+
+    ``S_2n(A, Z) = M(A-2, Z) + 2 m_n - M(A, Z)``.
+    """
+    mf = mass(A - 2, Z, **kwargs)
+    m0 = mass(A, Z, **kwargs)
+    return mf[0] + 2 * MASS_N - m0[0], mass_difference_uncertainty(
+        mf[1], m0[1], correlation
+    )
+
+
+def two_proton_separation_energy(
+    A: int, Z: int, correlation: str = "independent", **kwargs: str
+) -> MassResult:
+    """Return the two-proton separation energy and uncertainty in MeV.
+
+    ``S_2p(A, Z) = M(A-2, Z-2) + 2 m_p - M(A, Z)``.
+    """
+    mf = mass(A - 2, Z - 2, **kwargs)
+    m0 = mass(A, Z, **kwargs)
+    return mf[0] + 2 * MASS_P - m0[0], mass_difference_uncertainty(
+        mf[1], m0[1], correlation
+    )
+
+
+def _separation_energies(A: int, Z: int, model: str) -> list[float]:
+    """S_n, S_p, S_2n and S_2p of ``(A, Z)``; a NaN where the daughter is not
+    in the table."""
+    return [
+        f(A, Z, model=model)[0]
+        for f in (
+            neutron_separation_energy,
+            proton_separation_energy,
+            two_neutron_separation_energy,
+            two_proton_separation_energy,
+        )
+    ]
+
+
+def is_bound(A: int, Z: int, model: str = "HFB24") -> bool:
+    """True if ``(A, Z)`` is in the model's table and every computable one- and
+    two-nucleon separation energy is positive.
+
+    A separation energy whose daughter is missing from the table is not
+    counted: model tables extend past the drip lines, so a missing daughter is
+    on the far side (or below the table's lowest Z).
+    """
+    if np.isnan(mass_excess(A, Z, model=model)[0]):
+        return False
+    s = [x for x in _separation_energies(A, Z, model) if not np.isnan(x)]
+    return bool(s) and all(x > 0 for x in s)
+
+
+def drip_lines(Z: int, model: str = "HFB24") -> tuple[int | None, int | None]:
+    """Return the two-nucleon drip lines ``(A_min, A_max)`` of element ``Z``.
+
+    These are the outermost even A in the model's table with ``S_2n > 0`` and
+    ``S_2p > 0`` (a non-computable ``S_2x``, whose daughter is missing from the
+    table, is not counted, but at least one must be computable). Unbound
+    pockets inside the range are not reported. ``(None, None)`` if no isotope
+    qualifies.
+    """
+    if __MASS_DB__ is None:
+        init_mass_db()
+    assert __MASS_DB__ is not None
+    db = __MASS_DB__
+    As = sorted(int(a) for a in db.loc[(db["Z"] == Z) & db[model].notna(), "A"])
+    bound = []
+    for a in (a for a in As if a % 2 == 0):
+        s2n = two_neutron_separation_energy(a, Z, model=model)[0]
+        s2p = two_proton_separation_energy(a, Z, model=model)[0]
+        if np.isnan(s2n) and np.isnan(s2p):
+            continue
+        if not (s2n <= 0 or s2p <= 0):
+            bound.append(a)
+    return (min(bound), max(bound)) if bound else (None, None)
+
+
+def sample_fermi_energies(
+    A: int,
+    Z: int,
+    n: int,
+    model: str = "BMA",
+    correlation: str = "independent",
+    seed: int | np.random.Generator | None = None,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Draw ``n`` samples of the neutron and proton Fermi energies (MeV).
+
+    Each is Gaussian with the mean and standard deviation of
+    :func:`neutron_fermi_energy` / :func:`proton_fermi_energy` under
+    ``correlation`` (see :func:`mass_difference_uncertainty`). The two are
+    drawn independently: they are differences of disjoint pairs of masses
+    (``M(A+1, Z) - M(A-1, Z)`` and ``M(A+1, Z+1) - M(A-1, Z-1)``).
+
+    Returns:
+        ``(E_F^n, E_F^p)``, each of shape ``(n,)``.
+
+    Raises:
+        ValueError: if the model has no uncertainty for one of the masses.
+    """
+    rng = np.random.default_rng(seed)
+    out = []
+    for fermi_energy in (neutron_fermi_energy, proton_fermi_energy):
+        mean, sd = fermi_energy(A, Z, correlation=correlation, model=model)
+        if sd is None or np.isnan(mean):
+            raise ValueError(
+                f"{fermi_energy.__name__}({A}, {Z}) has no {model} uncertainty"
+            )
+        out.append(mean + sd * rng.standard_normal(n))
+    return out[0], out[1]
