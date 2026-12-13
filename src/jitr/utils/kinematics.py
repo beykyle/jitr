@@ -11,7 +11,7 @@ import numpy as np
 import numpy.typing as npt
 
 from .._types import ArrayOrScalar, FloatArray
-from .constants import ALPHA, HBARC
+from .constants import ALPHA, AMU, HBARC, MASS_P
 
 
 @dataclass
@@ -160,6 +160,25 @@ def level_kinematics(
     k2 = k0**2 - 2 * mu * np.asarray(Ex, dtype=np.float64) / HBARC**2
     eta = np.atleast_1d(entrance.eta)[:, None] * k0 / np.sqrt(np.abs(k2))
     return k2, mu, eta
+
+
+def inverse_kinematics_energy(
+    E_per_u: npt.ArrayLike,
+    A_beam: int,
+    beam_mass: float | None = None,
+    nucleon_mass: float = MASS_P,
+) -> npt.ArrayLike:
+    """Lab energy of a nucleon on a target at rest equivalent to a beam of
+    ``E_per_u`` MeV/u (``A_beam`` nucleons) on a nucleon target.
+
+    Inverse kinematics conserves the Lorentz factor of the relative motion:
+    ``gamma = 1 + A_beam E_per_u / M_beam``, and the equivalent nucleon has
+    kinetic energy ``(gamma - 1) m``. ``beam_mass`` (MeV) defaults to
+    ``A_beam`` atomic mass units; ``nucleon_mass`` to the proton mass.
+    """
+    M = A_beam * AMU if beam_mass is None else beam_mass
+    gamma = 1.0 + np.asarray(E_per_u) * A_beam / M
+    return (gamma - 1.0) * nucleon_mass
 
 
 # ---------------------------------------------------------------------------

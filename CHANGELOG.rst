@@ -59,6 +59,15 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   compilation, Angeli and Marinova 2013 with updates) or the radius of a
   density model's point-proton density with the nucleon finite-size and
   Darwin-Foldy corrections.
+* ``kduq.get_model_errors`` and ``chuq.get_model_errors``: the fitted
+  fractional model errors of every posterior sample (``modelErrors.json``).
+* ``kduq.KDUQ(projectile, fermi="masses", mass_model="BMA")``: KDUQ with the
+  target's Fermi energy from a mass table instead of KD's global ``E_F(A)``
+  (the default, ``fermi="kd"``, is unchanged).
+* ``jitr.folding.JLMB``: the JLMB folding model as a single-channel optical
+  model (BSkG3 densities, D1M where BSkG3 has none).
+* ``kinematics.inverse_kinematics_energy``: the nucleon energy equivalent to a
+  beam energy per nucleon in inverse kinematics (equal Lorentz factors).
 
 Release 1.3
 -------------

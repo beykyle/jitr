@@ -9,6 +9,7 @@ details. Equation references are with respect to (w.r.t.) this paper.
 
 import json
 from collections import OrderedDict
+from functools import cache
 from pathlib import Path
 from typing import Any
 
@@ -17,6 +18,7 @@ import numpy as np
 from .._types import ArrayOrScalar, PotentialArray
 from ..data import data_dir
 from ..reactions.reaction import Reaction
+from ..utils import mass
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
 from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
@@ -79,23 +81,48 @@ def get_samples(projectile: tuple[int, int], posterior: str = "federal") -> np.n
         An array of shape ``(NUM_POSTERIOR_SAMPLES, num_params)`` containing
         the posterior samples for the given projectile.
     """
-    if posterior == "federal":
-        directory = "KDUQFederal"
-    elif posterior == "democratic":
-        directory = "KDUQDemocratic"
-    else:
-        raise ValueError("posterior must be either 'federal' or 'democratic'")
-
+    directory = _posterior_dir(posterior)
     return np.array(
         [
-            list(
-                Global(
-                    projectile, data_dir / f"{directory}/{i}/parameters.json"
-                ).params.values()
-            )
+            list(Global(projectile, directory / f"{i}/parameters.json").params.values())
             for i in range(NUM_POSTERIOR_SAMPLES)
         ]
     )
+
+
+def _posterior_dir(posterior: str) -> Path:
+    if posterior not in ("federal", "democratic"):
+        raise ValueError("posterior must be either 'federal' or 'democratic'")
+    return data_dir / f"KDUQ{posterior.capitalize()}"
+
+
+def get_model_errors(posterior: str = "federal") -> dict[str, np.ndarray]:
+    """
+    Get the fitted fractional model errors of each KDUQ posterior sample.
+
+    Each sample of Pruitt et al. (2023) carries, besides its parameters, one
+    fractional model-error parameter per data type: ``ECS_n``, ``ECS_p``
+    (elastic cross sections), ``APower_n``, ``APower_p`` (analyzing powers),
+    ``TCS_n`` (neutron total) and ``RCS_p`` (proton reaction cross section).
+    In the likelihood of the paper (Eq. 13) the model-error variance of a
+    point is ``(f * (y_data + y_model) / 2)**2`` with ``f`` the fraction for
+    its type. The k/N factors of Eqs. 15-16 temper the log-likelihood (the
+    posteriors are power posteriors); some versions of the paper write them
+    as a rescaling of the covariance instead, which is a typo.
+
+    Args:
+        posterior: ``"federal"`` (default) or ``"democratic"``.
+
+    Returns:
+        ``{data type: array (NUM_POSTERIOR_SAMPLES,)}``, row ``i`` belonging
+        to sample ``i`` of :func:`get_samples`. Both projectiles share them.
+    """
+    directory = _posterior_dir(posterior)
+    errors = [
+        json.loads((directory / f"{i}/modelErrors.json").read_text())
+        for i in range(NUM_POSTERIOR_SAMPLES)
+    ]
+    return {k: np.array([e[k] for e in errors]) for k in errors[0]}
 
 
 def Vv(
@@ -535,15 +562,50 @@ def calculate_params(
     return central_params, spin_orbit_params, coulomb_params
 
 
+@cache
+def fermi_energy_from_masses(
+    projectile: tuple[int, int], A: int, Z: int, mass_model: str = "BMA"
+) -> float:
+    """The KD Fermi energy of ``(A, Z)`` from a mass table (MeV).
+
+    Koning and Delaroche (2003), Eq. 2: ``E_F^n = -[S_n(Z, N) + S_n(Z, N+1)]/2``
+    and ``E_F^p = -[S_p(Z, N) + S_p(Z+1, N)]/2``, as
+    :func:`jitr.utils.mass.neutron_fermi_energy` and
+    :func:`~jitr.utils.mass.proton_fermi_energy`.
+    """
+    fermi_energy = (
+        mass.neutron_fermi_energy if projectile == (1, 0) else mass.proton_fermi_energy
+    )
+    value = fermi_energy(A, Z, model=mass_model)[0]
+    if np.isnan(value):
+        raise ValueError(f"no {mass_model} Fermi energy for (A, Z) = ({A}, {Z})")
+    return float(value)
+
+
 class KDUQ(SingleChannelOpticalModel):
     """
     Koning-Delaroche Uncertainty Quantification (KDUQ) optical
     potential model.
+
+    Args:
+        projectile: ``(1, 0)`` or ``(1, 1)``.
+        fermi: ``"kd"`` (default): the global Fermi energy
+            ``Ef_0 + Ef_A * A`` of the parameters. ``"masses"``: the Fermi
+            energy of the target from ``mass_model``
+            (:func:`fermi_energy_from_masses`), replacing ``Ef_0`` (and
+            setting ``Ef_A`` to 0) in every parameter vector passed to
+            :meth:`evaluate`.
+        mass_model: a model of :func:`jitr.utils.mass.mass_models`, for
+            ``fermi="masses"``.
     """
 
-    def __init__(self, projectile: tuple):
+    def __init__(self, projectile: tuple, fermi: str = "kd", mass_model: str = "BMA"):
         super().__init__(params=get_param_names(projectile))
+        if fermi not in ("kd", "masses"):
+            raise ValueError("fermi must be 'kd' or 'masses'")
         self.projectile = projectile
+        self.fermi = fermi
+        self.mass_model = mass_model
 
     @energy_grid
     def evaluate(
@@ -554,6 +616,12 @@ class KDUQ(SingleChannelOpticalModel):
         *params: float,
     ) -> tuple[PotentialArray, PotentialArray, ArrayOrScalar]:
         """Evaluate the KDUQ central, spin-orbit, and Coulomb terms."""
+        if self.fermi == "masses":
+            A, Z = reaction.target.A, reaction.target.Z
+            E_F = fermi_energy_from_masses(
+                tuple(self.projectile), A, Z, self.mass_model
+            )
+            params = (E_F, 0.0, *params[2:])
         central_params, spin_orbit_params, coulomb_params = calculate_params(
             (reaction.projectile.A, reaction.projectile.Z),
             (reaction.target.A, reaction.target.Z),
