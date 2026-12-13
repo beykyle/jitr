@@ -39,11 +39,13 @@ def test_two_nucleon_separation_energies():
 
 
 def test_bound_and_drip_lines():
-    # HFB-24, as ELM's nuclides.py (which agrees on all 5097 HFB-24 nuclides, Z 8-89)
+    # HFB-24; is_bound as ELM's nuclides.is_bound (which agrees on all 5097
+    # HFB-24 nuclides, Z 8-89). The drip lines include odd A (99Sn), unlike
+    # ELM's even-A two-nucleon drip lines (100, 176) for Sn.
     assert mass.is_bound(48, 20)
     assert not mass.is_bound(80, 20)
     assert mass.drip_lines(20) == (36, 68)
-    assert mass.drip_lines(50) == (100, 176)
+    assert mass.drip_lines(50) == (99, 176)
     assert mass.drip_lines(82) == (180, 266)
 
 
@@ -64,3 +66,13 @@ def test_sample_fermi_energies(correlation):
 def test_sample_fermi_energies_needs_uncertainties():
     with pytest.raises(ValueError):
         mass.sample_fermi_energies(208, 82, 10, model="HFB24")
+
+
+@pytest.mark.parametrize("Z", [9, 20, 21, 50, 82])
+def test_drip_lines_use_is_bound(Z):
+    """One criterion: the drip lines are the lightest and heaviest bound
+    isotopes, and no isotope outside them is bound."""
+    lo, hi = mass.drip_lines(Z)
+    assert mass.is_bound(lo, Z) and mass.is_bound(hi, Z)
+    outside = [*range(max(Z, 1), lo), *range(hi + 1, hi + 40)]
+    assert not any(mass.is_bound(a, Z) for a in outside)

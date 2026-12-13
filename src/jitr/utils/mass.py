@@ -341,7 +341,8 @@ def _separation_energies(A: int, Z: int, model: str) -> list[float]:
 
 def is_bound(A: int, Z: int, model: str = "HFB24") -> bool:
     """True if ``(A, Z)`` is in the model's table and every computable one- and
-    two-nucleon separation energy is positive.
+    two-nucleon separation energy (``S_n``, ``S_p``, ``S_2n``, ``S_2p``) is
+    positive: the criterion of :func:`drip_lines` too.
 
     A separation energy whose daughter is missing from the table is not
     counted: model tables extend past the drip lines, so a missing daughter is
@@ -354,27 +355,21 @@ def is_bound(A: int, Z: int, model: str = "HFB24") -> bool:
 
 
 def drip_lines(Z: int, model: str = "HFB24") -> tuple[int | None, int | None]:
-    """Return the two-nucleon drip lines ``(A_min, A_max)`` of element ``Z``.
-
-    These are the outermost even A in the model's table with ``S_2n > 0`` and
-    ``S_2p > 0`` (a non-computable ``S_2x``, whose daughter is missing from the
-    table, is not counted, but at least one must be computable). Unbound
+    """Return the drip lines ``(A_min, A_max)`` of element ``Z``: its lightest
+    and heaviest isotopes in the model's table that are bound by
+    :func:`is_bound` (one- and two-nucleon separation energies). Unbound
     pockets inside the range are not reported. ``(None, None)`` if no isotope
-    qualifies.
+    is bound.
+
+    These are the one-nucleon drip lines; the two-nucleon drip lines of even A
+    (ELM's ``nuclides.drip_lines``) lie at or outside them.
     """
     if __MASS_DB__ is None:
         init_mass_db()
     assert __MASS_DB__ is not None
     db = __MASS_DB__
-    As = sorted(int(a) for a in db.loc[(db["Z"] == Z) & db[model].notna(), "A"])
-    bound = []
-    for a in (a for a in As if a % 2 == 0):
-        s2n = two_neutron_separation_energy(a, Z, model=model)[0]
-        s2p = two_proton_separation_energy(a, Z, model=model)[0]
-        if np.isnan(s2n) and np.isnan(s2p):
-            continue
-        if not (s2n <= 0 or s2p <= 0):
-            bound.append(a)
+    As = db.loc[(db["Z"] == Z) & db[model].notna(), "A"]
+    bound = [int(a) for a in As if is_bound(int(a), Z, model=model)]
     return (min(bound), max(bound)) if bound else (None, None)
 
 
@@ -390,9 +385,14 @@ def sample_fermi_energies(
 
     Each is Gaussian with the mean and standard deviation of
     :func:`neutron_fermi_energy` / :func:`proton_fermi_energy` under
-    ``correlation`` (see :func:`mass_difference_uncertainty`). The two are
-    drawn independently: they are differences of disjoint pairs of masses
-    (``M(A+1, Z) - M(A-1, Z)`` and ``M(A+1, Z+1) - M(A-1, Z-1)``).
+    ``correlation`` (see :func:`mass_difference_uncertainty`).
+
+    Assumption: E_F^n and E_F^p are drawn independently. They are differences
+    of disjoint pairs of masses (``M(A+1, Z) - M(A-1, Z)`` and
+    ``M(A+1, Z+1) - M(A-1, Z-1)``), so this is exact if the four mass errors
+    are independent. It ignores the covariances of the mass evaluation (AME
+    masses are fitted jointly) and, under ``"cumulative"``, any correlation
+    between neighbouring isotopic and isotonic chains.
 
     Returns:
         ``(E_F^n, E_F^p)``, each of shape ``(n,)``.

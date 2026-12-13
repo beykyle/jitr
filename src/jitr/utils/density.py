@@ -643,9 +643,11 @@ def _model_density_tables(model: str) -> dict[tuple[int, int], DensityTable]:
     return __DENSITY_DB__[model]
 
 
-#: Squared rms charge radii of the proton (CODATA 2018, 0.8409 fm) and the
-#: neutron (PDG, -0.1155 fm^2), and the Darwin-Foldy term 3/4 (hbar / m_p c)^2,
-#: in fm^2: the nucleon finite-size corrections of :func:`charge_radius`.
+#: Squared rms charge radii of the proton (0.8409(4) fm) and the neutron
+#: (-0.1155(17) fm^2), both from the Review of Particle Physics (PDG 2022),
+#: and the Darwin-Foldy term 3/4 (hbar / m_p c)^2, in fm^2: the nucleon
+#: finite-size corrections of :func:`charge_radius`. (CODATA 2018 gives
+#: 0.8414(19) fm for the proton; the difference changes r_ch by ~1e-4 fm.)
 R_EP2 = 0.8409**2
 R_EN2 = -0.1155
 DARWIN_FOLDY = 0.75 * (197.327 / 938.272) ** 2
@@ -703,7 +705,11 @@ def charge_radius(A: int, Z: int, model: str = "iaea") -> tuple[float, float | N
 
     (``R_EP2``, ``R_EN2``, ``DARWIN_FOLDY``), with no uncertainty (``None``);
     raises ``KeyError`` if the model has no table for ``(A, Z)``.
+
+    Raises ``ValueError`` for ``Z < 1``.
     """
+    if Z < 1:
+        raise ValueError(f"no charge radius for Z = {Z}")
     if model == "iaea":
         r, sd = measured_charge_radii().get((A, Z), (np.nan, None))
         return r, sd
