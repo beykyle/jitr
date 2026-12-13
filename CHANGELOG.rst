@@ -74,9 +74,10 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   every energy; basis sized by the local wavenumber in the well, so keV
   energies are resolved; ``lmax`` from ``suggest_lmax``), ``converge``
   (refine radius, basis and ``lmax`` until each refinement changes the
-  observables by less than ``rtol``, then compare with a reference mesh),
-  ``max_deviation`` (relative for cross sections, absolute for ``A_y``) and
-  the serialisable ``MeshSettings``.
+  observables by less than ``rtol``, then require agreement with a reference
+  mesh, else ``ConvergenceError``), ``max_deviation`` (relative for cross
+  sections, absolute for ``A_y``; ``dsdo`` below 1e-4 mb/sr compared against
+  that floor, judged per angle) and the serialisable ``MeshSettings``.
 * ``jitr.xs.strength``: transmission coefficients ``T_l``, neutron strength
   functions ``S_l`` (Mughabghab Atlas / RIPL-3 convention; the radius of the
   penetrabilities is a parameter, default 1.35 A^(1/3) fm) and the
