@@ -53,8 +53,9 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``None``; values change by < 1e-7 MeV, the rounding of the old table); the
   new model ``"ame2020_est"`` adds the '#' estimates, flagged by
   ``is_estimated``. New ``two_neutron_separation_energy``,
-  ``two_proton_separation_energy``, ``is_bound``, ``drip_lines`` (one criterion: all
-  one- and two-nucleon separation energies positive) and
+  ``two_proton_separation_energy``, ``is_bound``, ``drip_lines`` (two-nucleon drip
+  lines of even A by default, as ELM; ``criterion="all"`` for every one- and
+  two-nucleon separation energy positive, as ``is_bound``) and
   ``sample_fermi_energies``.
 * ``jitr.utils.density.charge_radius``: measured rms charge radii (IAEA
   compilation, Angeli and Marinova 2013 with updates) or the radius of a

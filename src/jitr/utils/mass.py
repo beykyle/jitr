@@ -334,7 +334,7 @@ def _separation_energies(A: int, Z: int, model: str) -> list[float]:
 def is_bound(A: int, Z: int, model: str = "HFB24") -> bool:
     """True if ``(A, Z)`` is in the model's table and every computable one- and
     two-nucleon separation energy (``S_n``, ``S_p``, ``S_2n``, ``S_2p``) is
-    positive: the criterion of :func:`drip_lines` too.
+    positive: the criterion of :func:`drip_lines` with ``criterion="all"``.
 
     A separation energy whose daughter is missing from the table is not
     counted: model tables extend past the drip lines, so a missing daughter is
@@ -346,22 +346,41 @@ def is_bound(A: int, Z: int, model: str = "HFB24") -> bool:
     return bool(s) and all(x > 0 for x in s)
 
 
-def drip_lines(Z: int, model: str = "HFB24") -> tuple[int | None, int | None]:
+def drip_lines(
+    Z: int, model: str = "HFB24", criterion: str = "two_nucleon"
+) -> tuple[int | None, int | None]:
     """Return the drip lines ``(A_min, A_max)`` of element ``Z``: its lightest
-    and heaviest isotopes in the model's table that are bound by
-    :func:`is_bound` (one- and two-nucleon separation energies). Unbound
-    pockets inside the range are not reported. ``(None, None)`` if no isotope
-    is bound.
+    and heaviest isotopes in the model's table that are bound by ``criterion``.
 
-    These are the one-nucleon drip lines; the two-nucleon drip lines of even A
-    (ELM's ``nuclides.drip_lines``) lie at or outside them.
+    * ``"two_nucleon"`` (default, the conventional two-nucleon drip lines, as
+      ELM's ``nuclides.drip_lines``): even A with ``S_2n > 0`` and
+      ``S_2p > 0``. A non-computable ``S_2x``, whose daughter is missing from
+      the table, is not counted, but at least one must be computable.
+    * ``"all"``: any A bound by :func:`is_bound` (every computable one- and
+      two-nucleon separation energy positive). These lie at or inside the
+      two-nucleon drip lines, or at odd A next to them.
+
+    Unbound pockets inside the range are not reported. ``(None, None)`` if no
+    isotope qualifies.
     """
+    if criterion not in ("two_nucleon", "all"):
+        raise ValueError(f"criterion must be 'two_nucleon' or 'all', not {criterion!r}")
     if __MASS_DB__ is None:
         init_mass_db()
     assert __MASS_DB__ is not None
     db = __MASS_DB__
-    As = db.loc[(db["Z"] == Z) & db[model].notna(), "A"]
-    bound = [int(a) for a in As if is_bound(int(a), Z, model=model)]
+    As = sorted(int(a) for a in db.loc[(db["Z"] == Z) & db[model].notna(), "A"])
+    if criterion == "all":
+        bound = [a for a in As if is_bound(a, Z, model=model)]
+    else:
+        bound = []
+        for a in (a for a in As if a % 2 == 0):
+            s2n = two_neutron_separation_energy(a, Z, model=model)[0]
+            s2p = two_proton_separation_energy(a, Z, model=model)[0]
+            if np.isnan(s2n) and np.isnan(s2p):
+                continue
+            if not (s2n <= 0 or s2p <= 0):
+                bound.append(a)
     return (min(bound), max(bound)) if bound else (None, None)
 
 
