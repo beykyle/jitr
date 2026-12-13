@@ -68,6 +68,9 @@ dev = [
     { include-group = "examples" },
 ]
 
+[tool.setuptools.package-data]
+jitr = ["data/**/*"]
+
 [tool.setuptools_scm]
 version_file = "src/jitr/__version__.py"
 
