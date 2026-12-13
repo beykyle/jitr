@@ -12,7 +12,8 @@ densities are kept, as float32, on the uniform grid ``np.arange(n_points) * dr``
 
 The original ``bskg3`` and ``d1m`` tables were committed to the jitr repository
 in commit ``71e4ea0`` under ``src/data/densities/<model>/`` and were replaced by
-``src/jitr/data/densities/<model>.npz`` (``src/data/`` before 4.0) to stay under PyPI's file-size limit::
+``src/jitr/data/densities/<model>.npz`` (``src/data/`` before 4.0) to stay
+under PyPI's file-size limit::
 
     git show 71e4ea0:src/data/densities/bskg3/Pb.rad
 
