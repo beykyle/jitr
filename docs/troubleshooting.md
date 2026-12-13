@@ -2,15 +2,15 @@
 
 ## Segmentation faults in XLA on clusters
 
-Symptom: a process (often a test run or a batch job) dies with a segmentation
+Symptom: a process (a test run or a batch job) dies with a segmentation
 fault while JAX compiles or runs batched complex linear algebra, e.g. the
-R-matrix solves in `jitr`. It happens on cluster nodes whose stack limit is
-unlimited (`ulimit -s` prints `unlimited`) and is intermittent.
+R-matrix solves in `jitr`, on a cluster node whose stack limit is unlimited
+(`ulimit -s` prints `unlimited`).
 
-Cause: on CPU, jaxlib calls LAPACK through SciPy's OpenBLAS from XLA's worker
-threads. A multithreaded OpenBLAS running on those threads crashes when the
-stack limit is unlimited. `jitr` code is not involved; the reproducer below
-uses only JAX and NumPy.
+Cause: on CPU, jaxlib calls LAPACK through SciPy's OpenBLAS
+(`scipy.linalg.cython_lapack`) from XLA's worker threads, and a
+multithreaded OpenBLAS crashes there when the stack limit is unlimited.
+`jitr` code is not involved: the reproducer below uses only JAX and NumPy.
 
 Fix: run OpenBLAS single-threaded, or set a finite stack limit, before Python
 starts:
@@ -21,10 +21,14 @@ export OPENBLAS_NUM_THREADS=1
 ulimit -s 1048576  # 1 GiB, the value tested
 ```
 
-Setting `XLA_FLAGS` to limit XLA's own threads does not help.
+What was verified (jaxlib 0.11.2, SciPy 1.17 and 1.18, 16 CPUs, unlimited
+stack): the reproducer below segfaults within its first 20 iterations and runs
+to `done` with either fix; a test suite of an application built on `jitr`
+segfaults the same way and passes with either fix. Restricting XLA to one
+thread (`XLA_FLAGS="--xla_cpu_multi_thread_eigen=false
+intra_op_parallelism_threads=1"`) did not stop that test-suite crash.
 
-Minimal reproducer (on an affected node with an unlimited stack it segfaults;
-with either fix it runs to `done`):
+Minimal reproducer:
 
 ```python
 import jax
