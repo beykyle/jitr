@@ -564,22 +564,31 @@ def calculate_params(
 
 @cache
 def fermi_energy_from_masses(
-    projectile: tuple[int, int], A: int, Z: int, mass_model: str = "BMA"
+    projectile: tuple[int, int],
+    A: int,
+    Z: int,
+    mass_models: tuple[str, ...] = ("ame2020", "BMA"),
 ) -> float:
-    """The KD Fermi energy of ``(A, Z)`` from a mass table (MeV).
+    """The KD Fermi energy of ``(A, Z)`` from mass tables (MeV).
 
     Koning and Delaroche (2003), Eq. 2: ``E_F^n = -[S_n(Z, N) + S_n(Z, N+1)]/2``
     and ``E_F^p = -[S_p(Z, N) + S_p(Z+1, N)]/2``, as
     :func:`jitr.utils.mass.neutron_fermi_energy` and
     :func:`~jitr.utils.mass.proton_fermi_energy`.
+
+    The first model of ``mass_models`` that has both masses entering E_F gives
+    the value; models are not mixed. By default that is AME2020 (measured
+    masses only: ``"ame2020"`` holds no '#' estimates) and BMA for nuclei whose
+    neighbours AME2020 has not measured.
     """
     fermi_energy = (
         mass.neutron_fermi_energy if projectile == (1, 0) else mass.proton_fermi_energy
     )
-    value = fermi_energy(A, Z, model=mass_model)[0]
-    if np.isnan(value):
-        raise ValueError(f"no {mass_model} Fermi energy for (A, Z) = ({A}, {Z})")
-    return float(value)
+    for model in mass_models:
+        value = fermi_energy(A, Z, model=model)[0]
+        if not np.isnan(value):
+            return float(value)
+    raise ValueError(f"no Fermi energy for (A, Z) = ({A}, {Z}) in {mass_models}")
 
 
 class KDUQ(SingleChannelOpticalModel):
@@ -591,21 +600,27 @@ class KDUQ(SingleChannelOpticalModel):
         projectile: ``(1, 0)`` or ``(1, 1)``.
         fermi: ``"kd"`` (default): the global Fermi energy
             ``Ef_0 + Ef_A * A`` of the parameters. ``"masses"``: the Fermi
-            energy of the target from ``mass_model``
+            energy of the target from ``mass_models``
             (:func:`fermi_energy_from_masses`), replacing ``Ef_0`` (and
             setting ``Ef_A`` to 0) in every parameter vector passed to
             :meth:`evaluate`.
-        mass_model: a model of :func:`jitr.utils.mass.mass_models`, for
-            ``fermi="masses"``.
+        mass_models: models of :func:`jitr.utils.mass.mass_models` tried in
+            order, for ``fermi="masses"``: by default AME2020 (measured
+            masses) and BMA where AME2020 lacks one.
     """
 
-    def __init__(self, projectile: tuple, fermi: str = "kd", mass_model: str = "BMA"):
+    def __init__(
+        self,
+        projectile: tuple,
+        fermi: str = "kd",
+        mass_models: tuple[str, ...] = ("ame2020", "BMA"),
+    ):
         super().__init__(params=get_param_names(projectile))
         if fermi not in ("kd", "masses"):
             raise ValueError("fermi must be 'kd' or 'masses'")
         self.projectile = projectile
         self.fermi = fermi
-        self.mass_model = mass_model
+        self.mass_models = tuple(mass_models)
 
     @energy_grid
     def evaluate(
@@ -619,7 +634,7 @@ class KDUQ(SingleChannelOpticalModel):
         if self.fermi == "masses":
             A, Z = reaction.target.A, reaction.target.Z
             E_F = fermi_energy_from_masses(
-                tuple(self.projectile), A, Z, self.mass_model
+                tuple(self.projectile), A, Z, self.mass_models
             )
             params = (E_F, 0.0, *params[2:])
         central_params, spin_orbit_params, coulomb_params = calculate_params(
