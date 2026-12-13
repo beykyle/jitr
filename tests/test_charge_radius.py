@@ -29,3 +29,10 @@ def test_density_model_radius(model):
 def test_unknown_density_nuclide():
     with pytest.raises(KeyError):
         density.charge_radius(400, 120, model="bskg3")
+
+
+@pytest.mark.parametrize("model", ["iaea", "bskg3"])
+def test_charge_radius_needs_protons(model):
+    # the IAEA table lists the neutron's <r^2> (fm^2) at (1, 0): not a radius
+    with pytest.raises(ValueError):
+        density.charge_radius(1, 0, model=model)
