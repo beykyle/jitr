@@ -564,9 +564,8 @@ def calculate_params(
     return central_params, spin_orbit_params, coulomb_params
 
 
-@cache
 def fermi_energy_from_masses(
-    projectile: tuple[int, int],
+    projectile,
     A: int,
     Z: int,
     mass_models: tuple[str, ...] = ("ame2020", "BMA"),
@@ -582,7 +581,18 @@ def fermi_energy_from_masses(
     the value; models are not mixed. By default that is AME2020 (measured
     masses only: ``"ame2020"`` holds no '#' estimates) and BMA for nuclei whose
     neighbours AME2020 has not measured.
+
+    ``projectile`` is ``(A, Z)`` of a neutron, ``(1, 0)``, or a proton,
+    ``(1, 1)`` (any sequence); anything else raises ``ValueError``.
     """
+    projectile = tuple(int(x) for x in projectile)
+    if projectile not in ((1, 0), (1, 1)):
+        raise ValueError(f"projectile must be (1, 0) or (1, 1), not {projectile}")
+    return _fermi_energy_from_masses(projectile, A, Z, tuple(mass_models))
+
+
+@cache
+def _fermi_energy_from_masses(projectile, A, Z, mass_models) -> float:
     fermi_energy = (
         mass.neutron_fermi_energy if projectile == (1, 0) else mass.proton_fermi_energy
     )

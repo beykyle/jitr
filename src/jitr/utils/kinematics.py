@@ -163,21 +163,25 @@ def level_kinematics(
 
 
 def inverse_kinematics_energy(
-    E_per_u: npt.ArrayLike,
+    E_per_nucleon: npt.ArrayLike,
     A_beam: int,
     beam_mass: float | None = None,
     nucleon_mass: float = MASS_P,
 ) -> npt.ArrayLike:
     """Lab energy of a nucleon on a target at rest equivalent to a beam of
-    ``E_per_u`` MeV/u (``A_beam`` nucleons) on a nucleon target.
+    ``A_beam`` nucleons on a nucleon target.
 
-    Inverse kinematics conserves the Lorentz factor of the relative motion:
-    ``gamma = 1 + A_beam E_per_u / M_beam``, and the equivalent nucleon has
-    kinetic energy ``(gamma - 1) m``. ``beam_mass`` (MeV) defaults to
-    ``A_beam`` atomic mass units; ``nucleon_mass`` to the proton mass.
+    Convention: ``E_per_nucleon`` is the beam's kinetic energy per nucleon,
+    ``T / A_beam`` (MeV), whether or not ``beam_mass`` is given. Inverse
+    kinematics conserves the Lorentz factor of the relative motion,
+    ``gamma = 1 + T / M_beam``, and the equivalent nucleon has kinetic energy
+    ``(gamma - 1) m``. ``beam_mass`` (MeV) defaults to ``A_beam`` atomic mass
+    units, an approximation of the beam mass to its mass excess (~0.1 %; for
+    this default, energy per nucleon and per u coincide); ``nucleon_mass``
+    defaults to the proton mass.
     """
     M = A_beam * AMU if beam_mass is None else beam_mass
-    gamma = 1.0 + np.asarray(E_per_u) * A_beam / M
+    gamma = 1.0 + np.asarray(E_per_nucleon) * A_beam / M
     return (gamma - 1.0) * nucleon_mass
 
 

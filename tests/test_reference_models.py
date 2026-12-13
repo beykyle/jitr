@@ -127,3 +127,27 @@ def test_inverse_kinematics_energy():
     )
     E = kinematics.inverse_kinematics_energy(np.array([50.0, 200.0]), 48, 48 * 930.0)
     np.testing.assert_allclose(E, np.array([50.0, 200.0]) * 48 / (48 * 930.0) * MASS_P)
+
+
+def test_fermi_energy_projectile_forms():
+    E_F = kduq.fermi_energy_from_masses((1, 0), 120, 50)
+    assert kduq.fermi_energy_from_masses([1, 0], 120, 50) == E_F
+    assert kduq.fermi_energy_from_masses(np.array([1, 0]), 120, 50) == E_F
+    with pytest.raises(ValueError):
+        kduq.fermi_energy_from_masses((2, 1), 120, 50)
+
+
+def test_inverse_kinematics_one_convention():
+    """Energy per nucleon, T / A_beam, with or without the beam mass: the
+    default mass A_beam u gives the same as passing it."""
+    E = np.array([50.0, 200.0])
+    np.testing.assert_allclose(
+        kinematics.inverse_kinematics_energy(E, 48, beam_mass=48 * AMU),
+        kinematics.inverse_kinematics_energy(E, 48),
+    )
+    # 48Ca at 100 MeV/nucleon: T = 4800 MeV on its mass, gamma - 1 = T / M
+    M = 44657.3  # 48Ca nuclear mass (MeV)
+    E_p = kinematics.inverse_kinematics_energy(100.0, 48, beam_mass=M)
+    assert E_p == pytest.approx(4800.0 / M * MASS_P)
+    with pytest.raises(TypeError):
+        kinematics.inverse_kinematics_energy(E_per_u=100.0, A_beam=48)
