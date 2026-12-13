@@ -21,6 +21,7 @@ getting-started
 migration-v4
 tests
 advanced-users
+troubleshooting
 api/index
 examples/index
 ```
