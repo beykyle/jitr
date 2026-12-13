@@ -127,3 +127,19 @@ def test_kd03_against_talys(target):
     np.testing.assert_allclose(d["S"][:, 0] * 1e4, ref[:, 0], rtol=0.01)
     np.testing.assert_allclose(d["S"][:, 1] * 1e4, ref[:, 1], rtol=0.01)
     np.testing.assert_allclose(d["Rprime"], ref[:, 2], rtol=0.002)
+
+
+def test_output_goes_through_converge():
+    """The output dict is an observables(settings) for converge as is: T has
+    the requested lmax, not the mesh's."""
+    A, Z = 208, 82
+    rx = jitr.reactions.ElasticReaction(target=(A, Z), projectile=NEUTRON)
+    kin = rx.kinematics(1e-3 * E_KEV)
+
+    def obs(s):
+        return SF.low_energy_neutron_observables(rx, kin, kd03, s)
+
+    s, _ = C.converge(obs, C.suggest_mesh(A, kin), rtol=1e-4)
+    assert obs(s)["T"].shape == (E_KEV.size, 3)
+    with pytest.raises(ValueError, match="lmax"):
+        SF.low_energy_neutron_observables(rx, kin, kd03, C.MeshSettings(15, 40, 1))
