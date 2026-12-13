@@ -46,8 +46,9 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``Var = |u_a^2 - u_b^2|``) on the separation and Fermi energies.
 * ``kduq.get_model_errors`` and ``chuq.get_model_errors``: the fitted
   fractional model errors of every posterior sample (``modelErrors.json``).
-* ``kduq.KDUQ(projectile, fermi="masses", mass_model="BMA")``: KDUQ with the
-  target's Fermi energy from a mass table instead of KD's global ``E_F(A)``
+* ``kduq.KDUQ(projectile, fermi="masses")``: KDUQ with the target's Fermi
+  energy from masses (AME2020, BMA where AME2020 lacks a mass) instead of KD's
+  global ``E_F(A)``
   (the default, ``fermi="kd"``, is unchanged).
 * ``jitr.folding.JLMB``: the JLMB folding model as a single-channel optical
   model (BSkG3 densities, D1M where BSkG3 has none).

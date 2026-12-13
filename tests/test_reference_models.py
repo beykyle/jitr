@@ -42,7 +42,7 @@ def test_kduq_fermi_energy_from_masses(projectile):
     fermi = (
         mass.neutron_fermi_energy if projectile == NEUTRON else mass.proton_fermi_energy
     )
-    E_F = fermi(A, Z, model="BMA")[0]
+    E_F = fermi(A, Z, model="ame2020")[0]  # 120Sn and its neighbours are measured
     assert kduq.fermi_energy_from_masses(projectile, A, Z) == pytest.approx(E_F)
     by_masses = kduq.KDUQ(projectile, fermi="masses").evaluate(r, reaction, kin, *theta)
     by_hand = kduq.KDUQ(projectile).evaluate(r, reaction, kin, E_F, 0.0, *theta[2:])
@@ -53,6 +53,25 @@ def test_kduq_fermi_energy_from_masses(projectile):
     assert not np.allclose(kd[0], by_masses[0])
     with pytest.raises(ValueError):
         kduq.KDUQ(projectile, fermi="table")
+
+
+@pytest.mark.parametrize("projectile", [NEUTRON, PROTON])
+def test_kduq_fermi_energy_falls_back_to_bma(projectile):
+    """AME2020 where it has the masses, else BMA (no mixing of models)."""
+    fermi = (
+        mass.neutron_fermi_energy if projectile == NEUTRON else mass.proton_fermi_energy
+    )
+    measured = fermi(208, 82, model="ame2020")[0]
+    assert kduq.fermi_energy_from_masses(projectile, 208, 82) == measured
+    assert measured != fermi(208, 82, model="BMA")[0]
+    # 60Ca: the masses of 59Ca and 61Ca (n) or 59K and 61Sc (p) are not measured
+    assert np.isnan(fermi(60, 20, model="ame2020")[0])
+    assert (
+        kduq.fermi_energy_from_masses(projectile, 60, 20)
+        == fermi(60, 20, model="BMA")[0]
+    )
+    with pytest.raises(ValueError):
+        kduq.fermi_energy_from_masses(projectile, 400, 120)
 
 
 @pytest.mark.parametrize("projectile", [NEUTRON, PROTON])
