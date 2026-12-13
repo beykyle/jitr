@@ -3,6 +3,7 @@
 import jax
 
 from . import (
+    convergence,
     folding,
     optical_potentials,
     reactions,
@@ -19,6 +20,7 @@ jax.config.update("jax_enable_x64", True)
 
 __all__ = [
     "__version__",
+    "convergence",
     "data_dir",
     "folding",
     "optical_potentials",

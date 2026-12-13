@@ -44,6 +44,13 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``mass_difference_uncertainty`` and a ``correlation`` option
   (``"independent"``, the default, or ``"cumulative"``: random-walk errors,
   ``Var = |u_a^2 - u_b^2|``) on the separation and Fermi energies.
+* ``jitr.convergence``: ``suggest_mesh`` (radius = 1.2 A^(1/3) + margin at
+  every energy; basis sized by the local wavenumber in the well, so keV
+  energies are resolved; ``lmax`` from ``suggest_lmax``), ``converge``
+  (refine radius, basis and ``lmax`` until each refinement changes the
+  observables by less than ``rtol``, then compare with a reference mesh),
+  ``max_deviation`` (relative for cross sections, absolute for ``A_y``) and
+  the serialisable ``MeshSettings``.
 
 Release 1.3
 -------------
