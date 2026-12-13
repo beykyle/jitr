@@ -123,9 +123,7 @@ class Global:
                 Defaults to ``data/WLH_mean.json``.
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/WLH_mean.json"
-            )
+            param_fpath = data_dir / "WLH_mean.json"
 
         if projectile == (1, 0):
             tag = "_n"

@@ -220,9 +220,7 @@ class Global:
                 parameter set from Koning and Delaroche (2003).
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/KD_default.json"
-            )
+            param_fpath = data_dir / "KD_default.json"
 
         if projectile == (1, 0):
             tag = "_n"

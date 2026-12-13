@@ -21,6 +21,8 @@ import periodictable
 from numpy.typing import ArrayLike, NDArray
 from scipy.interpolate import PchipInterpolator
 
+from ..data import data_dir
+
 FloatArray: TypeAlias = NDArray[np.float64]
 DensityResult: TypeAlias = tuple[FloatArray, FloatArray]
 RadialDensity: TypeAlias = Callable[[float | ArrayLike], FloatArray]
@@ -33,9 +35,7 @@ DENSITY_NPZ_FORMAT_VERSION = 1
 # Density database initialized at import time from ``utils.__init__``.
 __DENSITY_MODELS__: list[str] = []
 __DENSITY_DB__: dict[str, dict[tuple[int, int], DensityTable]] | None = None
-__DENSITY_DIR__ = (
-    Path(__file__).parent.resolve() / Path("./../../data/densities/")
-).resolve()
+__DENSITY_DIR__ = data_dir / "densities"
 
 
 @dataclass(frozen=True)
@@ -475,14 +475,7 @@ def init_density_db() -> None:
     """Load the packaged density tables into memory if needed."""
 
     global __DENSITY_MODELS__
-    global __DENSITY_DIR__
     global __DENSITY_DB__
-
-    if __DENSITY_DIR__ is None:
-        __DENSITY_DIR__ = (
-            Path(__file__).parent.resolve() / Path("./../../data/densities/")
-        ).resolve()
-        assert __DENSITY_DIR__.is_dir()
 
     if __DENSITY_DB__ is None:
         density_db: dict[str, dict[tuple[int, int], DensityTable]] = {}

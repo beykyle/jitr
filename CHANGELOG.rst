@@ -44,6 +44,9 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``mass_difference_uncertainty`` and a ``correlation`` option
   (``"independent"``, the default, or ``"cumulative"``: random-walk errors,
   ``Var = |u_a^2 - u_b^2|``) on the separation and Fermi energies.
+* The data files moved from ``src/data`` into the package
+  (``src/jitr/data``; ``jitr.data_dir`` points there). Wheels used to
+  install them as a top-level ``data`` directory in ``site-packages``.
 
 Release 1.3
 -------------

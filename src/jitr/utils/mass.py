@@ -2,11 +2,10 @@
 
 from __future__ import annotations
 
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 
+from ..data import data_dir
 from .constants import AMU, MASS_E, MASS_N, MASS_P
 
 MassResult = tuple[float, float | None]
@@ -14,22 +13,13 @@ MassResult = tuple[float, float | None]
 # Mass table database initialized at import time from ``utils.__init__``.
 __MASS_MODELS__: list[str] = []
 __MASS_DB__: pd.DataFrame | None = None
-__MASS_DIR__ = (
-    Path(__file__).parent.resolve() / Path("./../../data/mass_data/")
-).resolve()
+__MASS_DIR__ = data_dir / "mass_data"
 
 
 def init_mass_db() -> None:
     """Load the packaged mass tables into memory if needed."""
     global __MASS_MODELS__
-    global __MASS_DIR__
     global __MASS_DB__
-
-    if __MASS_DIR__ is None:
-        __MASS_DIR__ = (
-            Path(__file__).parent.resolve() / Path("./../../data/mass_data/")
-        ).resolve()
-        assert __MASS_DIR__.is_dir()
 
     if __MASS_DB__ is None:
         __MASS_MODELS__ = ["BMA"]

@@ -240,9 +240,7 @@ class Global:
                 original CH89 frequentist parameter set.
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/CH89_default.json"
-            )
+            param_fpath = data_dir / "CH89_default.json"
 
         self.params = OrderedDict()
 
