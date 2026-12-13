@@ -68,6 +68,17 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   model (BSkG3 densities, D1M where BSkG3 has none).
 * ``kinematics.inverse_kinematics_energy``: the nucleon energy equivalent to a
   beam energy per nucleon in inverse kinematics (equal Lorentz factors).
+* ``jitr.convergence``: ``suggest_mesh`` (radius = 1.2 A^(1/3) + margin at
+  every energy; basis sized by the local wavenumber in the well, so keV
+  energies are resolved; ``lmax`` from ``suggest_lmax``), ``converge``
+  (refine radius, basis and ``lmax`` until each refinement changes the
+  observables by less than ``rtol``, then compare with a reference mesh),
+  ``max_deviation`` (relative for cross sections, absolute for ``A_y``) and
+  the serialisable ``MeshSettings``.
+* ``jitr.xs.strength``: transmission coefficients ``T_l``, neutron strength
+  functions ``S_l`` (Mughabghab Atlas / RIPL-3 convention; the radius of the
+  penetrabilities is a parameter, default 1.35 A^(1/3) fm) and the
+  potential-scattering radius ``R'``; agrees with TALYS 2.24 (KD03) to 1 %.
 
 Release 1.3
 -------------
