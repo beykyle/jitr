@@ -75,19 +75,38 @@ def get_samples(posterior: str = "federal") -> np.ndarray:
         An array of shape ``(NUM_POSTERIOR_SAMPLES, num_params)`` containing
         the posterior samples, ordered according to :func:`get_param_names`.
     """
-    if posterior == "federal":
-        directory = "CHUQFederal"
-    elif posterior == "democratic":
-        directory = "CHUQDemocratic"
-    else:
-        raise ValueError("posterior must be either 'federal' or 'democratic'")
-
+    directory = _posterior_dir(posterior)
     return np.array(
         [
-            list(Global(data_dir / f"{directory}/{i}/parameters.json").params.values())
+            list(Global(directory / f"{i}/parameters.json").params.values())
             for i in range(NUM_POSTERIOR_SAMPLES)
         ]
     )
+
+
+def _posterior_dir(posterior: str) -> Path:
+    if posterior not in ("federal", "democratic"):
+        raise ValueError("posterior must be either 'federal' or 'democratic'")
+    return data_dir / f"CHUQ{posterior.capitalize()}"
+
+
+def get_model_errors(posterior: str = "federal") -> dict[str, np.ndarray]:
+    """
+    Get the fitted fractional model errors of each CHUQ posterior sample:
+    ``ECS_n``, ``ECS_p``, ``APower_n``, ``APower_p``, as
+    :func:`jitr.optical_potentials.kduq.get_model_errors` (which documents
+    how they enter the likelihood).
+
+    Returns:
+        ``{data type: array (NUM_POSTERIOR_SAMPLES,)}``, row ``i`` belonging
+        to sample ``i`` of :func:`get_samples`.
+    """
+    directory = _posterior_dir(posterior)
+    errors = [
+        json.loads((directory / f"{i}/modelErrors.json").read_text())
+        for i in range(NUM_POSTERIOR_SAMPLES)
+    ]
+    return {k: np.array([e[k] for e in errors]) for k in errors[0]}
 
 
 def central(
