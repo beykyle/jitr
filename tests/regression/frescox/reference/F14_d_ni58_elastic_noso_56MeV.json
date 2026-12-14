@@ -60,6 +60,22 @@
     "dsdo_mb_per_sr": {
       "rtol": 0.005,
       "atol": 1e-06
+    },
+    "iT11": {
+      "rtol": 0.0,
+      "atol": 1e-05
+    },
+    "T20": {
+      "rtol": 0.0,
+      "atol": 1e-05
+    },
+    "T21": {
+      "rtol": 0.0,
+      "atol": 1e-05
+    },
+    "T22": {
+      "rtol": 0.0,
+      "atol": 1e-05
     }
   },
   "reference_run": {
@@ -67,11 +83,14 @@
     "version": "7.2-20-ga7f491 (gfortran)",
     "output": "tests/regression/frescox/outputs/d_ni58-noso-el.out",
     "parser": "tests/regression/frescox/tools/parse_frescox.py",
-    "parser_flags": [],
+    "parser_flags": [
+      "--polarizations"
+    ],
     "case_index": 1,
     "min_angle_deg": 1.0
   },
   "observables": [
     "dsdo_mb_per_sr"
-  ]
+  ],
+  "tolerance_notes": "Without a spin-orbit term the deuteron amplitudes are diagonal and independent of m, so every T_kq vanishes: a null check against Frescox's 5-decimal output (atol 1e-5)."
 }

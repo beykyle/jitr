@@ -57,7 +57,7 @@
   },
   "tolerances": {
     "dsdo_mb_per_sr": {
-      "rtol": 0.02,
+      "rtol": 0.01,
       "atol": 1e-06
     }
   },

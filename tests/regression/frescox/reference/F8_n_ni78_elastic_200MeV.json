@@ -54,8 +54,8 @@
   },
   "tolerances": {
     "dsdo_mb_per_sr": {
-      "rtol": 0.02,
-      "atol": 1e-06
+      "rtol": 0.005,
+      "atol": 2e-06
     }
   },
   "reference_run": {
@@ -65,5 +65,6 @@
     "parser": "tests/regression/frescox/tools/parse_frescox.py",
     "case_index": 2,
     "min_angle_deg": 1.0
-  }
+  },
+  "tolerance_notes": "Frescox's back-angle tail is its own numerical floor: below ~1e-5 mb/sr (1e-8 of the forward peak) the amplitude is a near-total cancellation over ~100 partial waves, and jitr's values there are converged to 4 digits across (a, lmax, nbasis) = (30,120,120), (40,130,140), (50,140,160) while Frescox's differ from them by up to a factor 2-3. atol 2e-6 mb/sr covers that floor; above 1e-4 mb/sr agreement is better than 0.6%."
 }
