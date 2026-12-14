@@ -196,18 +196,6 @@ def _deg_to_rad(angles_deg: npt.ArrayLike) -> jax.Array:
     return jnp.where((a >= 0.0) & (a <= 180.0), jnp.deg2rad(a), jnp.nan)
 
 
-def _rho(ma, mb, mc, md, E, Q) -> jax.Array:
-    """Non-relativistic ``rho = sqrt(ma*mc/(mb*md) * E/(E+Q))``, elementwise.
-
-    ``E`` is the entrance-channel CM kinetic energy, so ``E + Q`` is the
-    exit-channel CM kinetic energy. NaN where ``E <= 0`` or ``E + Q <= 0``.
-    """
-    E, Q = jnp.broadcast_arrays(_f64(E), _f64(Q))
-    ok = (E > 0.0) & (E + Q > 0.0)
-    ratio = jnp.where(ok, E / jnp.where(ok, E + Q, 1.0), 1.0)
-    return jnp.where(ok, jnp.sqrt(ma * mc / (mb * md) * ratio), jnp.nan)
-
-
 def _boost_relativistic(ma, mb, mc, Elab, Q) -> tuple[jax.Array, jax.Array]:
     """Exact ``(g, gamma)`` from the invariant mass; NaN for closed channels."""
     Elab, Q = jnp.broadcast_arrays(_f64(Elab), _f64(Q))
@@ -230,9 +218,8 @@ def _boost(ma, mb, mc, md, Elab, Ecm, Q, relativistic: bool):
     ``g`` is the CM velocity over the ejectile speed in the CM frame and
     ``gamma`` the Lorentz factor of the CM frame.
 
-    * Non-relativistic: ``gamma = 1`` and ``g = rho`` evaluated at ``Ecm``
-      (``Elab`` is not used), exactly as in :func:`cm_to_lab_frame` /
-      :func:`lab_to_cm_frame`.
+    * Non-relativistic: ``gamma = 1`` and
+      ``g = rho = sqrt(ma*mc/(mb*md) * Ecm/(Ecm+Q))`` (``Elab`` is not used).
     * Relativistic: exact two-body kinematics from the invariant
       ``s = (ma + mb)^2 + 2 mb Elab`` (``Ecm`` is not used). The residual mass
       is taken as ``ma + mb - mc - Q``, so that ``Q`` (which may include
@@ -240,8 +227,13 @@ def _boost(ma, mb, mc, md, Elab, Ecm, Q, relativistic: bool):
     """
     if relativistic:
         return _boost_relativistic(ma, mb, mc, Elab, Q)
-    g = _rho(ma, mb, mc, md, Ecm, Q)
-    return g, jnp.ones_like(g)
+    # rho = sqrt(ma mc / (mb md) * Ecm / (Ecm + Q)), where Ecm + Q is the
+    # exit-channel c.m. energy; NaN where either energy is not positive
+    E, Q = jnp.broadcast_arrays(_f64(Ecm), _f64(Q))
+    is_open = (E > 0.0) & (E + Q > 0.0)
+    ratio = jnp.where(is_open, E / jnp.where(is_open, E + Q, 1.0), 1.0)
+    rho = jnp.where(is_open, jnp.sqrt(ma * mc / (mb * md) * ratio), jnp.nan)
+    return rho, jnp.ones_like(rho)
 
 
 def _cm_to_lab_rad(theta_cm, g, gamma):
@@ -275,47 +267,44 @@ def _jacobian_from_cm_rad(theta_cm, g, gamma):
     return jnp.abs(gamma * (1.0 + g * c)) / (gamma**2 * (c + g) ** 2 + s**2) ** 1.5
 
 
-@partial(jax.jit, static_argnames="inverse")
-def _frame_core(angles_deg, ma, mb, mc, md, E, Q, inverse: bool):
+@partial(jax.jit, static_argnames=("kind", "relativistic"))
+def _transform(kind, angles_deg, xs, ma, mb, mc, md, Elab, Ecm, Q, relativistic):
+    """The jitted core of the public transforms; the static ``kind`` names one.
+
+    ``xs`` is the cross section for the ``dsigma_*`` kinds and ``None`` else.
+    """
     theta = _deg_to_rad(angles_deg)
-    rho = _trailing(_rho(ma, mb, mc, md, E, Q), theta.ndim)
-    one = jnp.ones_like(rho)
-    if inverse:
-        return jnp.rad2deg(_lab_to_cm_rad(theta, rho, one))
-    return jnp.rad2deg(_cm_to_lab_rad(theta, rho, one))
-
-
-@partial(jax.jit, static_argnames="relativistic")
-def _jacobian_core(angles_cm_deg, ma, mb, mc, md, Elab, Ecm, Q, relativistic: bool):
-    theta = _deg_to_rad(angles_cm_deg)
     g, gamma = _boost(ma, mb, mc, md, Elab, Ecm, Q, relativistic)
-    g, gamma = _trailing(g, theta.ndim), _trailing(gamma, theta.ndim)
-    return _jacobian_from_cm_rad(theta, g, gamma)
+    # energies on the leading axes, angles on the trailing ones
+    g = _trailing(g, theta.ndim)
+    gamma = _trailing(gamma, theta.ndim)
+    if kind == "cm_to_lab":
+        return jnp.rad2deg(_cm_to_lab_rad(theta, g, gamma))
+    if kind == "lab_to_cm":
+        return jnp.rad2deg(_lab_to_cm_rad(theta, g, gamma))
+    if kind == "jacobian":
+        return _jacobian_from_cm_rad(theta, g, gamma)
+    if kind == "dsigma_lab_to_cm":
+        theta_cm = _lab_to_cm_rad(theta, g, gamma)
+        xs_cm = _f64(xs) * _jacobian_from_cm_rad(theta_cm, g, gamma)
+        return xs_cm, jnp.rad2deg(theta_cm)
+    if kind == "dsigma_cm_to_lab":
+        xs_lab = _f64(xs) / _jacobian_from_cm_rad(theta, g, gamma)
+        return xs_lab, jnp.rad2deg(_cm_to_lab_rad(theta, g, gamma))
+    raise ValueError(f"unknown transform {kind!r}")
 
 
-@partial(jax.jit, static_argnames="relativistic")
-def _dsigma_lab_to_cm_core(
-    xs_lab, angles_lab_deg, ma, mb, mc, md, Elab, Ecm, Q, relativistic: bool
-):
-    theta_lab = _deg_to_rad(angles_lab_deg)
-    g, gamma = _boost(ma, mb, mc, md, Elab, Ecm, Q, relativistic)
-    g, gamma = _trailing(g, theta_lab.ndim), _trailing(gamma, theta_lab.ndim)
-    theta_cm = _lab_to_cm_rad(theta_lab, g, gamma)
-    xs_cm = _f64(xs_lab) * _jacobian_from_cm_rad(theta_cm, g, gamma)
-    return xs_cm, jnp.rad2deg(theta_cm)
-
-
-@partial(jax.jit, static_argnames="relativistic")
-def _dsigma_cm_to_lab_core(
-    xs_cm, angles_cm_deg, ma, mb, mc, md, Elab, Ecm, Q, relativistic: bool
-):
-    theta_cm = _deg_to_rad(angles_cm_deg)
-    g, gamma = _boost(ma, mb, mc, md, Elab, Ecm, Q, relativistic)
-    g, gamma = _trailing(g, theta_cm.ndim), _trailing(gamma, theta_cm.ndim)
-    xs_lab = _f64(xs_cm) / _jacobian_from_cm_rad(theta_cm, g, gamma)
-    theta_lab = _cm_to_lab_rad(theta_cm, g, gamma)
-    # keep NaN for invalid CM angles (arctan2 of NaN is NaN already)
-    return xs_lab, jnp.rad2deg(theta_lab)
+def _apply(kind, angles_deg, xs, ma, mb, mc, md, Elab, Ecm, Q, relativistic, check):
+    """Validate eagerly when ``check``, then run :func:`_transform`."""
+    if check:
+        # only the lab -> c.m. maps are double valued for g >= 1
+        single_valued = kind in ("lab_to_cm", "dsigma_lab_to_cm")
+        _check_inputs(
+            angles_deg, ma, mb, mc, md, Elab, Ecm, Q, relativistic, single_valued
+        )
+    return _transform(
+        kind, angles_deg, xs, ma, mb, mc, md, Elab, Ecm, Q, relativistic=relativistic
+    )
 
 
 _boost_jit = jax.jit(_boost, static_argnames="relativistic")
@@ -418,9 +407,9 @@ def cm_to_lab_frame(
     Returns:
         Laboratory-frame angles in degrees, shape ``(*E_shape, *angles_shape)``.
     """
-    if check:
-        _check_inputs(angles_cm_deg, ma, mb, mc, md, E, E, Q, False, False)
-    return _frame_core(angles_cm_deg, ma, mb, mc, md, E, Q, inverse=False)
+    return _apply(
+        "cm_to_lab", angles_cm_deg, None, ma, mb, mc, md, E, E, Q, False, check
+    )
 
 
 def lab_to_cm_frame(
@@ -458,9 +447,9 @@ def lab_to_cm_frame(
     Returns:
         Center-of-mass angles in degrees, shape ``(*E_shape, *angles_shape)``.
     """
-    if check:
-        _check_inputs(angles_lab_deg, ma, mb, mc, md, E, E, Q, False, True)
-    return _frame_core(angles_lab_deg, ma, mb, mc, md, E, Q, inverse=True)
+    return _apply(
+        "lab_to_cm", angles_lab_deg, None, ma, mb, mc, md, E, E, Q, False, check
+    )
 
 
 def jacobian_lab_to_cm(
@@ -562,21 +551,10 @@ def jacobian_lab_to_cm(
     Returns:
         ``dOmega_lab / dOmega_cm``, shape ``(*E_shape, *angles_shape)``.
     """
-    if check:
-        _check_inputs(
-            angles_cm_deg,
-            ma,
-            mb,
-            mc,
-            md,
-            kinematics.Elab,
-            kinematics.Ecm,
-            Q,
-            relativistic,
-            False,
-        )
-    return _jacobian_core(
+    return _apply(
+        "jacobian",
         angles_cm_deg,
+        None,
         ma,
         mb,
         mc,
@@ -584,7 +562,8 @@ def jacobian_lab_to_cm(
         kinematics.Elab,
         kinematics.Ecm,
         Q,
-        relativistic=relativistic,
+        relativistic,
+        check,
     )
 
 
@@ -628,22 +607,10 @@ def dsigma_lab_to_cm(
     Returns:
         ``(xs_cm, angles_cm_deg)``, each of shape ``(*E_shape, *angles_shape)``.
     """
-    if check:
-        _check_inputs(
-            angles_lab_deg,
-            ma,
-            mb,
-            mc,
-            md,
-            kinematics.Elab,
-            kinematics.Ecm,
-            Q,
-            relativistic,
-            True,
-        )
-    return _dsigma_lab_to_cm_core(
-        xs_lab,
+    return _apply(
+        "dsigma_lab_to_cm",
         angles_lab_deg,
+        xs_lab,
         ma,
         mb,
         mc,
@@ -651,7 +618,8 @@ def dsigma_lab_to_cm(
         kinematics.Elab,
         kinematics.Ecm,
         Q,
-        relativistic=relativistic,
+        relativistic,
+        check,
     )
 
 
@@ -697,22 +665,10 @@ def dsigma_cm_to_lab(
         ``(xs_lab, angles_lab_deg)``, each of shape
         ``(*E_shape, *angles_shape)``.
     """
-    if check:
-        _check_inputs(
-            angles_cm_deg,
-            ma,
-            mb,
-            mc,
-            md,
-            kinematics.Elab,
-            kinematics.Ecm,
-            Q,
-            relativistic,
-            False,
-        )
-    return _dsigma_cm_to_lab_core(
-        xs_cm,
+    return _apply(
+        "dsigma_cm_to_lab",
         angles_cm_deg,
+        xs_cm,
         ma,
         mb,
         mc,
@@ -720,5 +676,6 @@ def dsigma_cm_to_lab(
         kinematics.Elab,
         kinematics.Ecm,
         Q,
-        relativistic=relativistic,
+        relativistic,
+        check,
     )

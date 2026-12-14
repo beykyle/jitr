@@ -16,9 +16,7 @@ E_IAS = 6.67
 
 
 def _assert_kinematics_equal(a, b):
-    np.testing.assert_allclose(
-        jax.tree.leaves(a), jax.tree.leaves(b), rtol=0, atol=0
-    )
+    np.testing.assert_allclose(jax.tree.leaves(a), jax.tree.leaves(b), rtol=0, atol=0)
 
 
 def test_entrance_lab_flag():
