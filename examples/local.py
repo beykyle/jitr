@@ -81,7 +81,7 @@ def channel_radius_dependence():
     deltas = []
     for a in radii:
         _, ws = workspace(14.1, radius=a, nbasis=int(5 * a), lmax=3)
-        S, _ = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
+        S = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
         deltas.append([complex(*delta(S[0, b, 0, 0])) for b in range(4)])
     deltas = np.array(deltas)
     for l in range(4):
@@ -96,7 +96,7 @@ def relative_error_over_energy():
     """All energies in one workspace call, against Runge-Kutta energy by energy."""
     energies = np.linspace(0.5, 120, 200)
     kin, ws = workspace(energies, radius=5 * 2 * np.pi / 0.8, nbasis=60, lmax=2)
-    S, _ = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
+    S = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
     S = np.asarray(S[:, :, 0, 0])
     error = np.zeros((3, energies.size))
     for e in range(energies.size):

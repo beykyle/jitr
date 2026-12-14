@@ -37,6 +37,7 @@ build the workspace with a smaller ``batch_size``.
 
 from __future__ import annotations
 
+import inspect
 from functools import partial
 from typing import Any, NamedTuple
 
@@ -180,22 +181,71 @@ class Workspace:
                 f"level {level} is exactly at threshold at energy index {e} "
                 "(k^2 = 0): shift the energy grid off the threshold"
             )
-        self.levels = list(levels)
-        self.mesh = rmatrix.mesh(nbasis, a)
-        self.blocks: Blocks = jpi_blocks(self.levels, lmax, J, parity)
-        b = self.blocks
-        self.H, self.Bc, self.open = asymptotics(b, k2, eta, a)
-        self.k2_level, self.eta_level = k2, eta
+        levels = list(levels)
+        b = jpi_blocks(levels, lmax, J, parity)
+        H, Bc, is_open = asymptotics(b, k2, eta, a)
         # Coulomb phases arg Γ(1 + l + iη) of the open channels
-        eta_c = eta[:, b.level]
-        self.sigma = np.where(self.open, loggamma(1 + b.l + 1j * eta_c).imag, 0.0)
-        self.k2 = np.where(b.active, k2[:, b.level], -1.0)
+        sigma = np.where(is_open, loggamma(1 + b.l + 1j * eta[:, b.level]).imag, 0.0)
         m = np.sqrt(mu[:, b.level])
-        self.M = 2 * m[..., :, None] * m[..., None, :] / HBARC**2
-        self.active2 = b.active[:, :, None] & b.active[:, None, :]
-        self.same_l = b.l[:, :, None] == b.l[:, None, :]
-        self._batch_size = batch_size
-        self.groups = _groups(b.active.sum(1), block_sizes)
+        self._set(
+            mesh=rmatrix.mesh(nbasis, a),
+            levels=levels,
+            blocks=b,
+            H=H,
+            Bc=Bc,
+            open=is_open,
+            sigma=sigma,
+            k2=np.where(b.active, k2[:, b.level], -1.0),
+            M=2 * m[..., :, None] * m[..., None, :] / HBARC**2,
+            active2=b.active[:, :, None] & b.active[:, None, :],
+            same_l=b.l[:, :, None] == b.l[:, None, :],
+            k2_level=k2,
+            eta_level=eta,
+            groups=_groups(b.active.sum(1), block_sizes),
+            batch_size=batch_size,
+        )
+
+    # How channel() slices the state: arrays by their number of trailing
+    # channel axes, arrays by their level axis, and the state it shares or
+    # rebuilds. _set takes exactly these fields (checked below the class).
+    _CHANNEL_AXES = {
+        "H": 1,
+        "Bc": 1,
+        "open": 1,
+        "sigma": 1,
+        "k2": 1,
+        "M": 2,
+        "active2": 2,
+        "same_l": 2,
+    }
+    _LEVEL_AXES = ("k2_level", "eta_level")
+    _OTHER = ("mesh", "levels", "blocks", "groups", "batch_size")
+
+    def _set(
+        self,
+        *,
+        mesh,
+        levels,
+        blocks,
+        H,
+        Bc,
+        open,  # noqa: A002
+        sigma,
+        k2,
+        M,
+        active2,
+        same_l,
+        k2_level,
+        eta_level,
+        groups,
+        batch_size,
+    ):
+        """Assign the whole state (every field is required, see channel)."""
+        self.mesh, self.levels, self.blocks = mesh, levels, blocks
+        self.H, self.Bc, self.open, self.sigma = H, Bc, open, sigma
+        self.k2, self.M, self.active2, self.same_l = k2, M, active2, same_l
+        self.k2_level, self.eta_level = k2_level, eta_level
+        self.groups, self._batch_size = groups, batch_size
 
     def _batch_sizes(self):
         """Systems solved at once in each group: ``batch_size``, or about
@@ -217,31 +267,34 @@ class Workspace:
         return self._batch_sizes()[-1]
 
     def channel(self, c: int) -> Workspace:
-        """The one-level workspace of channel ``c`` of every block, sliced
-        from this one (mesh and boundary values are reused, not recomputed).
-        Channel ``c`` must be active, and of one level, in every block."""
+        """The one-level workspace of channel ``c`` of every block.
+
+        Its arrays are numpy views of this workspace's (the mesh and boundary
+        values are shared, not recomputed or copied). Channel ``c`` must be
+        active, and of one level, in every block.
+        """
         b = self.blocks
         level = int(b.level[0, c])
         if not (b.active[:, c].all() and (b.level[:, c] == level).all()):
             raise ValueError(f"channel {c} is not one level active in every block")
-        sl = slice(c, c + 1)
-        ws = object.__new__(Workspace)
-        ws.__dict__.update(self.__dict__)
-        ws.levels = [self.levels[level]]
-        ws.blocks = Blocks(
+        sl, lv = slice(c, c + 1), slice(level, level + 1)
+        blocks = Blocks(
             b.J, b.parity, b.l[:, sl], b.j[:, sl], 0 * b.level[:, sl], b.active[:, sl]
         )
-        ws.H, ws.Bc, ws.open = self.H[..., sl], self.Bc[..., sl], self.open[..., sl]
-        ws.k2, ws.sigma, ws.M = (
-            self.k2[..., sl],
-            self.sigma[..., sl],
-            self.M[..., sl, sl],
+        sliced = {
+            name: getattr(self, name)[(..., *(sl,) * n)]
+            for name, n in self._CHANNEL_AXES.items()
+        }
+        sliced |= {name: getattr(self, name)[:, lv] for name in self._LEVEL_AXES}
+        ws = object.__new__(Workspace)
+        ws._set(
+            mesh=self.mesh,
+            levels=[self.levels[level]],
+            blocks=blocks,
+            groups=_groups(blocks.active.sum(1), None),
+            batch_size=self._batch_size,
+            **sliced,
         )
-        ws.k2_level = self.k2_level[:, level : level + 1]
-        ws.eta_level = self.eta_level[:, level : level + 1]
-        ws.active2 = ws.blocks.active[:, :, None] & ws.blocks.active[:, None, :]
-        ws.same_l = ws.blocks.l[:, :, None] == ws.blocks.l[:, None, :]
-        ws.groups = _groups(ws.blocks.active.sum(1), None)
         return ws
 
     @property
@@ -310,9 +363,10 @@ class Workspace:
                 ``v(r_n, r_m)`` in MeV fm^-1.
 
         Returns:
-            ``(S, open)`` of shapes ``(NE, NB, nch, nch)`` and ``(NE, NB, nch)``.
+            ``S`` of shape ``(NE, NB, nch, nch)``; its open channels are
+            ``self.open``, ``(NE, NB, nch)``.
         """
-        return self._solve(local, nonlocal_), self.open
+        return self._solve(local, nonlocal_)
 
     def wavefunctions(self, local=(), nonlocal_=(), weights=None):
         r"""Interior wavefunctions on the mesh and at the channel radius.
@@ -334,6 +388,13 @@ class Workspace:
         S, c = self._solve(local, nonlocal_, jnp.asarray(weights, complex))
         m = self.mesh
         return S, c / jnp.sqrt(m.a * m.w), c @ m.b / jnp.sqrt(m.a)
+
+
+# every field of the state is sliced or rebuilt by Workspace.channel
+if set(inspect.signature(Workspace._set).parameters) - {"self"} != (
+    set(Workspace._CHANNEL_AXES) | set(Workspace._LEVEL_AXES) | set(Workspace._OTHER)
+):
+    raise RuntimeError("Workspace._set and the channel() slicing tables disagree")
 
 
 @partial(jax.jit, static_argnames=("spec", "groups", "batch_sizes"))

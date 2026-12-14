@@ -235,7 +235,7 @@ class Workspace:
             lo, nl = potential_terms(potential, C, self.ls)
             local += lo
             nonlocal_ += nl
-        return self.lane.smatrix(local, nonlocal_)[0]
+        return self.lane.smatrix(local, nonlocal_)
 
     def tmatrix(self, Up: Potential, Un: Potential, U1: Potential | None = None):
         """DWBA ``(T, Sp, Sn)``, each ``(NE, NB)``: the transition amplitude

@@ -148,7 +148,7 @@ class Workspace:
         local, nonlocal_ = potential_terms(
             potential, np.eye(self.solver.nch), self.spin_orbit
         )
-        return self.solver.smatrix(local, nonlocal_)[0]
+        return self.solver.smatrix(local, nonlocal_)
 
     def xs(self, potential: Potential) -> ElasticXS:
         """Observables at the workspace angles (without angles, only the

@@ -156,9 +156,10 @@ class RotorCase:
         )
         self.geometry = rotor(self.ws.blocks, levels, d["lam"])
         diagonal, coupling = self.forms(self.ws.r)
-        S, is_open = self.ws.smatrix(
+        S = self.ws.smatrix(
             local=[(np.eye(self.ws.nch), diagonal), (self.geometry, coupling)]
         )
+        is_open = self.ws.open
         self.S, self.open = np.asarray(S[:, 0]), np.asarray(is_open[:, 0])
 
     def forms(self, r):

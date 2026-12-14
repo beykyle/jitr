@@ -40,7 +40,7 @@ def test_plane_wave_born_limit_of_rotor_excitation():
     levels, E, Ex, eps = [Level(0), Level(2)], 10.0, 1.5, 1e-3
     ws = neutral_workspace(levels, E, [0.0, Ex])
     F = np.exp(-((ws.r / 2.0) ** 2))
-    S, _ = ws.smatrix(local=[(rotor(ws.blocks, levels, 2), eps * F)])
+    S = ws.smatrix(local=[(rotor(ws.blocks, levels, 2), eps * F)])
     xs = amplitudes.observables(
         S,
         amplitudes.transition_tables(
@@ -90,9 +90,7 @@ def elastic_observables(s, central, so_strength=0.0, E=12.0, angles=ANGLES):
         central=central(r),
         spin_orbit=so_strength * thomas_safe(r, 3.8, 0.6) if s else None,
     )
-    S, _ = ws.smatrix(
-        *potential_terms(pot, np.eye(ws.nch), spin_orbit(ws.blocks, levels))
-    )
+    S = ws.smatrix(*potential_terms(pot, np.eye(ws.nch), spin_orbit(ws.blocks, levels)))
     xs = amplitudes.observables(
         S,
         amplitudes.transition_tables(
@@ -161,7 +159,7 @@ def rotor_case(E, s=0.0, real=False):
     x = np.exp((ws.r - 4.0) / 0.5)
     depth = 60.0 + (0 if real else 12j)
     U, dU = -depth / (1 + x), depth * x / (0.5 * (1 + x) ** 2)
-    S, _ = ws.smatrix(
+    S = ws.smatrix(
         local=[(np.eye(ws.nch), U), (rotor(ws.blocks, levels, 2), -0.3 * 3.0 * dU)]
     )
     return ws, S
@@ -209,7 +207,7 @@ def test_padded_and_closed_slots_do_not_contribute():
     ws = neutral_workspace(levels, 12.0, [0.0, 30.0], lmax=14)
     rr = ws.r
     pot = Potential(central=central(rr), spin_orbit=6.0 * thomas_safe(rr, 3.8, 0.6))
-    S2, _ = ws.smatrix(
+    S2 = ws.smatrix(
         *potential_terms(pot, np.eye(ws.nch), spin_orbit(ws.blocks, levels))
     )
     xs2 = amplitudes.observables(
@@ -307,7 +305,7 @@ def test_closed_charged_entrance_has_no_coulomb_amplitude():
     mu = np.full_like(k2, HBARC**2 / (2 * MF))
     eta = np.array([[2.0, 3.0]])
     ws = coupled.Workspace(12.0, 40, levels, 6, k2, mu, eta)
-    S, _ = ws.smatrix(local=[(np.eye(ws.nch), -50 * woods_saxon_safe(ws.r, 4.0, 0.6))])
+    S = ws.smatrix(local=[(np.eye(ws.nch), -50 * woods_saxon_safe(ws.r, 4.0, 0.6))])
     g = amplitudes.transition_geometry(ws, 1, 1)
     xs = amplitudes.observables(S, amplitudes.transition_tables(ws, g, ANGLES))
     np.testing.assert_array_equal(xs.dsdo, 0)

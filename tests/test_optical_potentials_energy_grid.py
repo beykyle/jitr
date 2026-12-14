@@ -84,6 +84,8 @@ def test_energy_grid_with_jax_kinematics():
     kin = reaction.kinematics(jnp.array(E))
     params = kduq.get_kd03(NEUTRON)
     terms = kduq.KDUQ(NEUTRON)(R, reaction, kin, *params)
-    expected = kduq.KDUQ(NEUTRON)(R, reaction, reaction.kinematics(np.array(E)), *params)
+    expected = kduq.KDUQ(NEUTRON)(
+        R, reaction, reaction.kinematics(np.array(E)), *params
+    )
     for t, s in zip(terms, expected, strict=True):
         np.testing.assert_allclose(np.asarray(t), s)
