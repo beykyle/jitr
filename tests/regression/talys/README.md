@@ -11,8 +11,14 @@ adapt samples from `talys/samples/n-Sn120-omp-JLM/`.
 | T3   | p | 0 | `inputs/T3_jlmb_proton_elastic.inp` |
 | T4   | p | 2 | `inputs/T4_jlmb2_proton_elastic.inp` |
 
-All inputs enable `outangle y` and `fileelastic y`; the parser reads the
-`direct` column from the resulting `[np][np]0010.000ang.L00` YANDF file.
+All inputs enable `outangle y`, `fileelastic y` and `ecissave y`. The parser
+reads dσ/dΩ from the `direct` column of the resulting
+`[np][np]0010.000ang.L00` YANDF file, and the analyzing power `Ay` from
+`incident.ang`, TALYS's copy of the ECIS angular distribution for the
+incident channel (the code `-2`, "asym. or it11", rows; Madison convention).
+TALYS deletes `incident.ang` unless `ecissave y` is set. `Ay` checks the
+sign and strength of the JLMB spin-orbit term, to which dσ/dΩ is nearly
+blind.
 
 ## Building TALYS locally
 
@@ -48,7 +54,10 @@ uv run python "$REPO_ROOT"/tests/regression/talys/tools/parse_talys.py \
     --output "$OUTPUT" \
     --metadata "$REPO_ROOT"/tests/regression/talys/reference/${CASE}.json \
     --csv-out  "$REPO_ROOT"/tests/regression/talys/reference/${CASE}.csv \
-    --column direct
+    --column direct \
+    --ecis-ang incident.ang
 ```
 
 Substitute the appropriate `CASE` and `OUTPUT` filename for each of T1–T4.
+For the proton cases (T3, T4) also pass `--min-angle 1`, which drops the
+Coulomb-divergent 0° point.

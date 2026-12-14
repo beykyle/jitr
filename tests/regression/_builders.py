@@ -43,9 +43,13 @@ class BuiltCase:
 
     def observables(self) -> dict[str, np.ndarray]:
         """dsdo and, for elastic cases, the Madison-frame analyzing powers
-        (``iT11 = Re(i T11)``, ``T2q = Re T2q``) at the reference angles."""
+        (``Ay`` for spin 1/2; ``iT11 = Re(i T11)``, ``T2q = Re T2q`` for spin 1)
+        at the reference angles."""
         result = getattr(self.workspace, self.method)(**self.xs_kwargs)
         out = {"dsdo_mb_per_sr": np.asarray(result.dsdo[0])}
+        Ay = getattr(result, "Ay", None)
+        if Ay is not None:
+            out["Ay"] = np.asarray(Ay[0])
         T = getattr(result, "T", None)
         if T is not None and T.shape[1] == 5:  # spin 1: (1,0),(1,1),(2,0),(2,1),(2,2)
             T = np.asarray(T[0])

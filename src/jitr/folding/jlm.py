@@ -795,7 +795,8 @@ def spin_orbit_jlmb(
     analyzing powers have the same sign. ECIS (as driven by TALYS) instead
     stores ``-½ F``: its potentials carry the opposite sign and its spin-orbit
     term multiplies ``l·s``. With that convention this function reproduces the
-    TALYS JLMB elastic cross sections for n + ¹²⁰Sn at 10 MeV.
+    TALYS (ECIS) JLMB elastic cross sections and analyzing powers for n and
+    p + ¹²⁰Sn at 10 MeV.
 
     Args:
         r_q: Radial grid in fm on which ``rho_n_q`` and ``rho_p_q`` are
