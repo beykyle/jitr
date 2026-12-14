@@ -307,73 +307,8 @@ class Global:
                     self.params["rc_A"] = data["KDCoulomb"]["r_C_A"]
                     self.params["rc_A2"] = data["KDCoulomb"]["r_C_A2"]
 
-            elif "KDHartreeFock_V1_0" in data:
-                # real central depth
-                self.params["v1_0"] = data["KDHartreeFock_V1_0"]
-                self.params["v1_asymm"] = data["KDHartreeFock_V1_asymm"]
-                self.params["v1_A"] = data["KDHartreeFock_V1_A"]
-                self.params["v2_0"] = data["KDHartreeFock_V2_0" + tag]
-                self.params["v2_A"] = data["KDHartreeFock_V2_A" + tag]
-                self.params["v3_0"] = data["KDHartreeFock_V3_0" + tag]
-                self.params["v3_A"] = data["KDHartreeFock_V3_A" + tag]
-                self.params["v4_0"] = data["KDHartreeFock_V4_0"]
-
-                # real central form
-                self.params["rv_0"] = data["KDHartreeFock_r_0"]
-                self.params["rv_A"] = data["KDHartreeFock_r_A"]
-                self.params["av_0"] = data["KDHartreeFock_a_0"]
-                self.params["av_A"] = data["KDHartreeFock_a_A"]
-
-                # imag volume depth
-                self.params["w1_0"] = data["KDImagVolume_W1_0" + tag]
-                self.params["w1_A"] = data["KDImagVolume_W1_A" + tag]
-                self.params["w2_0"] = data["KDImagVolume_W2_0"]
-                self.params["w2_A"] = data["KDImagVolume_W2_A"]
-
-                # imag surface depth
-                self.params["d1_0"] = data["KDImagSurface_D1_0"]
-                self.params["d1_asymm"] = data["KDImagSurface_D1_asymm"]
-                self.params["d2_0"] = data["KDImagSurface_D2_0"]
-                self.params["d2_A"] = data["KDImagSurface_D2_A"]
-                self.params["d2_A2"] = data["KDImagSurface_D2_A2"]
-                self.params["d2_A3"] = data["KDImagSurface_D2_A3"]
-                self.params["d3_0"] = data["KDImagSurface_D3_0"]
-
-                # imag surface form
-                self.params["rd_0"] = data["KDImagSurface_r_0"]
-                self.params["rd_A"] = data["KDImagSurface_r_A"]
-                self.params["ad_0"] = data["KDImagSurface_a_0" + tag]
-                self.params["ad_A"] = data["KDImagSurface_a_A" + tag]
-
-                # real spin orbit depth
-                self.params["Vso1_0"] = data["KDRealSpinOrbit_V1_0"]
-                self.params["Vso1_A"] = data["KDRealSpinOrbit_V1_A"]
-                self.params["Vso2_0"] = data["KDRealSpinOrbit_V2_0"]
-
-                # imag spin orbit form
-                self.params["Wso1_0"] = data["KDImagSpinOrbit_W1_0"]
-                self.params["Wso2_0"] = data["KDImagSpinOrbit_W2_0"]
-
-                # spin orbit form
-                self.params["rso_0"] = data["KDRealSpinOrbit_r_0"]
-                self.params["rso_A"] = data["KDRealSpinOrbit_r_A"]
-                self.params["aso_0"] = data["KDRealSpinOrbit_a_0"]
-
-                # Coulomb
-                if self.projectile == (1, 1):
-                    self.params["rc_0"] = data["KDCoulomb_r_C_0"]
-                    self.params["rc_A"] = data["KDCoulomb_r_C_A"]
-                    self.params["rc_A2"] = data["KDCoulomb_r_C_A2"]
             else:
                 raise ValueError("Unrecognized parameter file format for KDUQ!")
-
-    def get_params(
-        self, A: int, Z: int, Elab: float
-    ) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
-        """Return Koning-Delaroche central, spin-orbit, and Coulomb parameters."""
-        return calculate_params(
-            self.projectile, (A, Z), Elab, *list(self.params.values())
-        )
 
 
 def calculate_params(

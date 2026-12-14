@@ -16,10 +16,6 @@ from .utils import (
     suggested_dimensionless_channel_radius as suggested_dimensionless_channel_radius,
 )
 
-# read mass table into memory for fast lookup later
-density.init_density_db()
-mass.init_mass_db()
-
 __all__ = [
     "angular_momentum",
     "constants",

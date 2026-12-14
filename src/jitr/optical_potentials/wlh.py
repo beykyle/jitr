@@ -240,14 +240,6 @@ class Global:
             else:
                 raise ValueError("Unrecognized parameter file format for WLH!")
 
-    def get_params(
-        self, A: int, Z: int, Elab: float
-    ) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
-        """Return WLH central, spin-orbit, and Coulomb parameters."""
-        return calculate_params(
-            self.projectile, (A, Z), Elab, *list(self.params.values())
-        )
-
 
 def calculate_params(
     projectile: tuple,

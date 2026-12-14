@@ -132,26 +132,6 @@ def coulomb_hankel_table(
     )
 
 
-def H_plus(s: float, l: int, eta: float) -> complex:
-    """Return the outgoing Coulomb-Hankel function ``G + iF`` at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hp[l])
-
-
-def H_minus(s: float, l: int, eta: float) -> complex:
-    """Return the incoming Coulomb-Hankel function ``G - iF`` at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hm[l])
-
-
-def H_plus_prime(s: float, l: int, eta: float) -> complex:
-    """Return the derivative of the outgoing Coulomb-Hankel function at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hpp[l])
-
-
-def H_minus_prime(s: float, l: int, eta: float) -> complex:
-    """Return the derivative of the incoming Coulomb-Hankel function at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hmp[l])
-
-
 def whittaker_log_derivative(l: int, eta: float, z: float) -> float:
     r"""Return ``z W'(z) / W(z)`` for the Whittaker function ``W_{-eta, l+1/2}``.
 

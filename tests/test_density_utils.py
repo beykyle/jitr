@@ -2,10 +2,19 @@
 
 from __future__ import annotations
 
+import importlib.util
+from pathlib import Path
+
 import numpy as np
 import pytest
 
 from jitr.utils import density
+
+# the offline converter is a script, not part of the library
+_SCRIPT = Path(__file__).parents[1] / "scripts" / "convert_density_tables.py"
+_spec = importlib.util.spec_from_file_location("convert_density_tables", _SCRIPT)
+convert = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(convert)
 
 
 class TestDensityUtilities:
@@ -48,7 +57,7 @@ class TestDensityUtilities:
         np.testing.assert_allclose(proton, table.proton_density_grid)
         np.testing.assert_allclose(neutron, table.neutron_density_grid)
         np.testing.assert_allclose(
-            density.matter_density(16, 8, table.radial_grid, model="d1m"),
+            density.density_table(16, 8, model="d1m").matter_density(table.radial_grid),
             proton + neutron,
         )
 
@@ -66,13 +75,15 @@ class TestDensityUtilities:
             proton_density_grid=proton_grid,
             neutron_density_grid=neutron_grid,
         )
-        assert table._proton_density_interp is None
-        assert table._neutron_density_interp is None
+        # cached_property stores each interpolator in the instance dict
+        built = vars(table)
+        assert "_proton_interpolator" not in built
+        assert "_neutron_interpolator" not in built
         _ = table.proton_density(np.array([0.0]))
-        assert table._proton_density_interp is not None
-        assert table._neutron_density_interp is None
+        assert "_proton_interpolator" in built
+        assert "_neutron_interpolator" not in built
         _ = table.neutron_density(np.array([0.0]))
-        assert table._neutron_density_interp is not None
+        assert "_neutron_interpolator" in built
 
     def test_density_zero_outside_tabulated_range(self):
         table = density.density_table(16, 8, model="bskg3")
@@ -105,11 +116,11 @@ class TestDensityUtilities:
         lines_17, _ = block(8, 17, 15, 0.1)
         (rad_dir / "O.rad").write_text("\n".join(lines_16 + lines_17) + "\n")
 
-        tables = density.read_rad_file(rad_dir / "O.rad", model="toy")
+        tables = convert.read_rad_file(rad_dir / "O.rad", model="toy")
         assert [(t.A, t.Z) for t in tables] == [(16, 8), (17, 8)]
 
         npz_path = tmp_path / "toy.npz"
-        density.write_density_npz(tables, npz_path)
+        convert.write_density_npz(tables, npz_path)
         loaded = density._load_density_npz(npz_path, model="toy")
 
         assert set(loaded) == {(16, 8), (17, 8)}
@@ -139,4 +150,4 @@ class TestDensityUtilities:
             neutron_density_grid=np.ones(3),
         )
         with pytest.raises(ValueError, match="uniform"):
-            density.write_density_npz([table], tmp_path / "bad.npz")
+            convert.write_density_npz([table], tmp_path / "bad.npz")

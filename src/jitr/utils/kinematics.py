@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import astuple, dataclass
+from dataclasses import dataclass
 from functools import partial
 
 import jax
@@ -34,10 +34,6 @@ class ChannelKinematics:
     mu: ArrayOrScalar
     k: ArrayOrScalar
     eta: ArrayOrScalar
-
-    def __iter__(self):
-        """Iterate over the stored kinematic values in field order."""
-        return iter(astuple(self))
 
 
 # A pytree, so that ChannelKinematics can be passed through jax.jit.

@@ -29,7 +29,6 @@ from .potential_forms import (
 )
 
 NUM_POSTERIOR_SAMPLES = 208
-NUM_PARAMS = 22
 
 
 def get_param_names() -> list[str]:
@@ -303,12 +302,6 @@ class Global:
 
             else:
                 raise ValueError("Unrecognized parameter file format for WLH!")
-
-    def get_params(
-        self, projectile: tuple[int, int], target: tuple[int, int], Elab: float
-    ) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
-        """Return CHUQ central, spin-orbit, and Coulomb parameters."""
-        return calculate_params(projectile, target, Elab, *list(self.params.values()))
 
 
 class CHUQ(SingleChannelOpticalModel):
