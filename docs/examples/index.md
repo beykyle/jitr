@@ -10,7 +10,6 @@ Every notebook also runs in [Google Colab](https://colab.research.google.com/): 
 :titlesonly:
 
 /examples/notebooks/quickstart
-/examples/notebooks/alpha_ca48_ambiguity
 /examples/notebooks/reaction
 /examples/notebooks/example_jlm
 /examples/notebooks/kd03_neutron_dxs_demo
@@ -35,9 +34,6 @@ Every notebook also runs in [Google Colab](https://colab.research.google.com/): 
 - [Quickstart](/examples/notebooks/quickstart)
   builds a workspace for $\alpha$ + $^{44}$Ca, defines a parametric optical potential, and fits it to real elastic scattering data, all in under a minute.
   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/quickstart.ipynb)
-- [Bayesian calibration with multimodal posteriors](/examples/notebooks/alpha_ca48_ambiguity)
-  extends the quickstart to a tempered Bayesian calibration for $\alpha$ + $^{48}$Ca, providing a Bayesian perspective of the famous discrete parameter ambiguity in the binding of the interaction between nuclei and light ions.
-  [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/alpha_ca48_ambiguity.ipynb)
 
 
 
