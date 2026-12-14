@@ -33,10 +33,58 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   potentials go through ``jax.vmap`` (documented and tested).
 * No early exit in partial waves: every wave up to ``lmax`` is solved, and
   ``jitr.utils.suggest_lmax`` picks ``lmax``.
-* Fixes: nonlocal interactions were divided by the channel wavenumber once too
-  often; ``yamaguchi_swave_delta`` had the wrong sign of the scattering length.
+* Results (``ElasticXS``, ``QuasielasticPnXS``) are frozen dataclasses
+  registered with JAX, extending ``jitr.xs.amplitudes.XS``. Their analyzing
+  powers are labeled: ``kq``, ``Tkq(k, q)``, ``iT11``, ``T20``, ``T21`` and
+  ``T22``. ``Ay`` and ``Q`` are ``None`` unless the projectile has spin 1/2.
+  The Rutherford cross section is part of the result (``xs.rutherford``,
+  ``xs.ratio_to_rutherford``). ``Workspace.rutherford(angles)`` is a method.
+* ``elastic.Workspace.xs_from_smatrix`` returns one result. The new
+  ``xs_per_energy`` gives different angles at each energy and compiles once.
+  ``quasielastic_pn.Workspace`` gains ``at_angles`` and integrated-only
+  results.
+* ``coupled.Workspace.smatrix`` returns ``S``; the open mask is ``ws.open``.
+  ``channel(c)`` returns views of the parent's arrays.
+* ``Reaction.to_lab_frame`` and ``to_cm_frame`` take ``Ecm`` (and ``Q``) by
+  keyword, so v3 calls that passed ``Elab`` positionally fail loudly.
+* New ``jitr.utils.angular_momentum`` holds 3j/6j symbols and
+  Clebsch-Gordan coefficients for half-integer spins.
+* Calls that used to give silently wrong answers now raise or are fixed:
+
+  * ``rotor`` raises for odd multipoles, whose phase convention is not
+    implemented.
+  * ``isovector_factor`` raises for N <= Z, where there is no (p,n) isobaric
+    analog state, and for N - Z = 1, where the default ``U1`` is 0/0. Its
+    error message says how to build ``U1`` instead.
+  * The JLM/JLMB functions raise when a named ``parameterization`` is given
+    together with explicit coefficients, which the bundle used to override.
+  * The energy-grid evaluation of the optical potentials is now correct
+    for multi-dimensional radial grids and jax kinematics.
+  * ``spin_orbit`` is zero on padded channel slots.
+
+* Physics changes that move numbers relative to v3:
+
+  * JLMB defaults to the ``bauge1998`` imaginary kernels.
+  * ``spin_orbit_jlmb`` returns ``-2x`` its v3 value, to match jitr's
+    ``2 l.s`` spin-orbit convention.
+  * ``perey_buck_nonlocal`` no longer has a spurious ``pi`` in its Bessel
+    argument.
+  * Nonlocal interactions were divided by the channel wavenumber once too
+    often.
+  * ``yamaguchi_swave_delta`` had the wrong sign of the scattering length.
+
+* ``import jitr`` enables 64-bit floats in JAX for the whole process
+  (``jax_enable_x64``).
 * Regression tests against the benchmarks of Descouvemont, Comput. Phys.
-  Commun. 200 (2016) 199, and against FRESCO and TALYS.
+  Commun. 200 (2016) 199, and against Frescox and TALYS:
+
+  * elastic p, n and d (with tensor analyzing powers), and (p,n) to the
+    isobaric analog state;
+  * JLM/JLMB elastic dsdo and Ay against TALYS/ECIS, with the remaining
+    differences traced to TALYS's folding grid and Coulomb potential.
+
+  Each tolerance is about twice the observed error, and the reason for any
+  looser one is recorded with the case.
 * numba is no longer a dependency.
 * ``jitr.utils.mass``: the uncertainties of ``neutron_fermi_energy`` and
   ``proton_fermi_energy`` counted the error of M(A, Z) twice, although it

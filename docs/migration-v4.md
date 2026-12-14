@@ -55,8 +55,9 @@ batch fills the device.
 | `elastic.IntegralWorkspace(...)` | the same `Workspace`, without `angles` |
 | `ws.radial_grid()` | `ws.r` |
 | `ws.xs(central_potential=U, spin_orbit_potential=Uso, coulomb_potential=Vc)` | `ws.xs(Potential(central=U, spin_orbit=Uso, coulomb=Vc))` |
-| `xs.dsdo`, `xs.Ay`, `xs.Q` `(Nθ,)`; `xs.t`, `xs.rxn` scalars | the same fields, `(NE, Nθ)` and `(NE,)`; `xs.T` holds the tensor analyzing powers `T_kq` |
-| `ws.rutherford` `(Nθ,)` | `(NE, Nθ)`, or `None` for neutral projectiles |
+| `xs.dsdo`, `xs.Ay`, `xs.Q` `(Nθ,)`; `xs.t`, `xs.rxn` scalars | the same fields, `(NE, Nθ)` and `(NE,)`; `xs.Ay`, `xs.Q` are `None` unless the projectile has spin 1/2 |
+| `ws.rutherford` `(Nθ,)` | `xs.rutherford`, `(NE, Nθ)` at the result's own angles, or `None` for neutral projectiles; `ws.rutherford(angles)` computes it without a solve |
+| `xs.dsdo / ws.rutherford` | `xs.ratio_to_rutherford` |
 | `splus, sminus = ws.smatrix(...)` | `S = ws.smatrix(Potential(...))`, `(NE, NB, nch, nch)` over J^π blocks; `ws.to_lj(S)` gives `[energy, l, j]` with `j = l + 1/2, l - 1/2` |
 | `ws.transmission_coefficients(...)` | `1 - abs(ws.to_lj(S))**2` |
 
@@ -72,10 +73,33 @@ spin-orbit potential multiplies `2 l·s` (`l·σ` for nucleons). To match,
 `jitr.folding.jlm.spin_orbit_jlmb` now returns `(1/r) dρ_SO/dr`, which is `−2×`
 its v3 value: pass `(lambda_vso(E) + 1j * lambda_wso(E)) * F` as `spin_orbit`
 as is. `ws.at_angles(angles)`
-gives the same workspace at other angles, sharing the solver. For experimental
-data at different angles at each energy,
-`ws.xs_from_smatrix(S, [angles_0, angles_1, ...])` returns one result per
-energy without recompiling the solve.
+gives the same workspace at other angles, sharing the solver.
+`ws.xs_from_smatrix(S, angles)` evaluates one S-matrix at any angles. For
+experimental data at different angles at each energy,
+`ws.xs_per_energy(S, [angles_0, angles_1, ...])` returns one result per
+energy. It pads every list to the longest, so it compiles once per longest
+length, not once per energy.
+
+### Results
+
+Results are frozen dataclasses registered with JAX, so they pass through
+`jax.jit`, `jax.vmap` and `jax.grad` and work with `jax.tree.map`. They are
+not tuples: use the fields by name (`xs.dsdo`), not by position or unpacking.
+To take energy `i` of every field, use
+`jax.tree.map(lambda x: x[i], xs)`.
+
+Every result extends `jitr.xs.amplitudes.XS`, with `dsdo`, `T`, `sigma` and
+`f`:
+- `ElasticXS` adds `Ay`, `Q`, `t`, `rxn` and `rutherford`.
+- `QuasielasticPnXS` adds `Ay` and `Q`, and `rxn_pn` (the same as `sigma`).
+
+The analyzing powers `T`, `(NE, n_kq, Nθ)`, are labeled. `xs.kq` lists the
+`(k, q)` of each row, and you can read them three ways:
+- `xs.Tkq(k, q)` returns the complex `T_kq`;
+- `xs.iT11` is `Re(i T11)`, the vector analyzing power of a deuteron;
+- `xs.T20`, `xs.T21`, `xs.T22` are the real tensor analyzing powers.
+
+For spin 1/2, `Ay = sqrt(2) iT11`.
 
 ## JLM and JLMB
 
@@ -102,20 +126,33 @@ otherwise overrides.
 |---|---|
 | `quasielastic_pn.Workspace(reaction, ke, kx, solver, angles, lmax, R, tmatrix_abs_tol)` | `quasielastic_pn.Workspace(reaction, ke, kx, R, lmax, nbasis, angles=angles)` |
 | `ws.xs(U_p_coulomb, U_p_central, U_p_spin_orbit, U_n_central, U_n_spin_orbit, U1_central, U1_spin_orbit)` | `ws.dwba(Up, Un, U1).dsdo` with `Up = Potential(central, spin_orbit, coulomb)`, `Un = Potential(central, spin_orbit)`, `U1 = Potential(central, spin_orbit)` or `None` |
-| `ws.observables(...)` (DWBA), `lane_pn.Workspace(...).observables(...)` (CC) | `ws.dwba(...)`, `ws.cc(...)`: `QuasielasticPnXS(dsdo, Ay, Q, rxn_pn, f)` |
+| `ws.observables(...)` (DWBA), `lane_pn.Workspace(...).observables(...)` (CC) | `ws.dwba(...)`, `ws.cc(...)`: `QuasielasticPnXS` (fields `dsdo`, `Ay`, `Q`, `rxn_pn`, `T`, `f`) |
 | `lane_pn` `integrated_xs` | `.rxn_pn` |
+| fixed angles | `ws.at_angles(angles)`; without `angles`, integrated cross sections only |
 | `ws.tmatrix(...)` → `(Tpn, Sn, Sp)` indexed `[l, j]` | `ws.tmatrix(Up, Un, U1)` → `(T, Sp, Sn)` indexed `[energy, block]` |
 
 Each missing term of `U1` defaults to the isovector difference
-`-(U_n - U_p)·sqrt|N-Z|/(N-Z-1)`; pass zeros to switch a term off.
+`-(U_n - U_p)·sqrt(N-Z)/(N-Z-1)`, built from the neutron potential of the
+residual nucleus and the proton potential of the target. Pass zeros to
+switch a term off. `isovector_factor` raises in two cases where v3 gave
+wrong numbers silently:
+- `N <= Z`: (p,n) cannot reach an isobaric analog state;
+- `N - Z = 1`: the default is 0/0. Pass `U1` explicitly, e.g.
+  `U1 = -(U_n(target) - U_p(target)) / sqrt(N-Z)`, with both potentials on
+  the target at a common energy.
 
 ## Coupled channels and the solver
 
 | v3 | v4 |
 |---|---|
-| `ProjectileTargetSystem`, `get_partial_wave_channels`, `Channels`, `Asymptotics`, coupling callables | `jitr.xs.coupled.Workspace(R, nbasis, levels, lmax, k2, mu, eta)` with `levels = [Level(I, parity, s), ...]` and `k2, mu, eta = level_kinematics(kin, Ex)` |
-| `solver.solve(channels[l], asymptotics[l], local_potential=V)` | `ws.smatrix(local=[(C, v), ...], nonlocal_=[...])` over all J^π blocks and energies; `C` is a constant coupling matrix (`np.eye`, `spin_orbit(ws.blocks, levels)`, `rotor(ws.blocks, levels, λ)`, ...) |
+| `ProjectileTargetSystem`, `get_partial_wave_channels`, `Channels`, `Asymptotics`, coupling callables | `jitr.xs.coupled.Workspace(R, nbasis, levels, lmax, k2, mu, eta)` with `levels = [jitr.reactions.Level(I, parity, s), ...]` and `k2, mu, eta = jitr.utils.kinematics.level_kinematics(kin, Ex)` |
+| `solver.solve(channels[l], asymptotics[l], local_potential=V)` | `S = ws.smatrix(local=[(C, v), ...], nonlocal_=[...])` over all J^π blocks and energies (the open mask is `ws.open`); `C` is a constant coupling matrix (`np.eye`, `spin_orbit(ws.blocks, levels)`, `rotor(ws.blocks, levels, λ)` for even `λ`, ...) |
+| one channel of a coupled system | `ws.channel(c)`: the single-level workspace of channel slot `c` of every block, its arrays views of the parent's |
 | `Wavefunctions(...).uint()` | `S, u, u_a = ws.wavefunctions(local=..., weights=...)`, values on `ws.r` |
+| `Wavefunctions(...).uext()`, `uint()` at any `r` | gone: values are on the mesh `ws.r` only; outside the channel radius use `free_solutions.coulomb_hankel_table` with `S` (below) |
+| `free_solutions.Gamow_factor` | gone |
+| `utils.complex_det`, `utils.block`, `utils.second_derivative_op`, `utils.eval_scaled_interaction`, `utils.eval_scaled_nonlocal_interaction` | gone (numba helpers of the v3 solver) |
+| `reactions.make_channel_data`, `SingleChannelData`, `scalar_couplings`, `spin_half_orbit_coupling` | gone; `jitr.reactions.jpi_blocks`, `spin_orbit`, `rotor` |
 | `jitr.quadrature.Kernel`, `jitr.rmatrix.Solver` | `jitr.rmatrix`: `mesh(n, a)`, `solve(...)` (one block), `interaction`, `integrate`, `integrate2`, `fourier_bessel`, `fourier_bessel2`, `laguerre` |
 | `utils.schrodinger_eqn_ivp_order1`, `utils.smatrix`, `make_channel_data` | `utils.radial_equation(r, y, l, k, mu, potential)` with `scipy.integrate.solve_ivp`, matched with `free_solutions.coulomb_hankel_table` (see `examples/local.py`) |
 
@@ -123,11 +160,31 @@ The interior wavefunctions are the symmetrized, flux-normalized
 `ũ_c = u_c/√μ_c`, which outside the potential are
 `k_c^{-1/2} (i/2)[w_c H⁻_c − (S w)_c H⁺_c]`.
 
+## Frame transforms
+
+`Reaction.to_lab_frame(theta_cm, *, Ecm, Q=None)` and
+`Reaction.to_cm_frame(theta_lab, *, Ecm, Q=None)` take the c.m. energy by
+keyword. v3 code that passed the lab energy positionally now fails loudly,
+instead of returning slightly wrong angles. `Q` defaults to the reaction's
+own Q-value.
+
+## JLM parameter conflicts
+
+A named `parameterization` together with explicit `coeffs_*`, `D_damping`,
+`F_damping` or `coeffs_E_F` arguments now raises a `ValueError`. In v3 the
+bundle silently overrode the explicit arguments. To change one field of a
+bundle, pass
+`parameterization=dataclasses.replace(BAUGE1998, D_damping=...)`. With
+`parameterization=None`, unspecified fields take the JLM1977 values.
+
 ## Results that change
 
 - **Nonlocal potentials.** v3 divided nonlocal interactions by the channel
   wavenumber once too often. v4 reproduces the exact Yamaguchi phase shifts
   of Descouvemont, Comput. Phys. Commun. 200 (2016) 199, Example 5.
 - **`yamaguchi_swave_delta`** had the sign of the scattering length wrong.
+- **`perey_buck_nonlocal`** used `z = 2π r r'/β²` instead of `2 r r'/β²`.
+- **JLMB** defaults to the `bauge1998` imaginary kernels (above), and
+  `spin_orbit_jlmb` is `−2×` its v3 value, to match the `2 l·s` convention.
 - **No early exit.** Every partial wave up to `lmax` is solved, so results can
   differ from v3 at the level of the old tolerances (`1e-6` by default).
