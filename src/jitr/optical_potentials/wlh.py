@@ -9,18 +9,18 @@ for details. Equation references are with respect to (w.r.t.) this paper.
 import json
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import SingleChannelOpticalModel, energy_grid
 from .potential_forms import (
+    _complex,
     coulomb_charged_sphere,
     thomas_safe,
     woods_saxon_prime_safe,
@@ -73,7 +73,7 @@ def spin_orbit(
         aso: Spin-orbit diffuseness parameter.
     """
     result = (Uso / WAVENUMBER_PION**2) * thomas_safe(r, Rso, aso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def central(
@@ -109,7 +109,7 @@ def central(
         - 1j * Uw * woods_saxon_safe(r, Rw, aw)
         - 1j * (-4 * ad) * Ud * woods_saxon_prime_safe(r, Rd, ad)
     )
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 class Global:
@@ -252,7 +252,7 @@ class Global:
 def calculate_params(
     projectile: tuple,
     target: tuple,
-    Elab: ArrayOrScalar,
+    Elab: float,
     uv0: float,
     uv1: float,
     uv2: float,
@@ -299,7 +299,7 @@ def calculate_params(
     rso1: float,
     aso0: float,
     aso1: float,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """
     Calculate the arguments for the central, spin_orbit, and
     coulomb_charged_sphere functions corresponding to the WLH potential
@@ -346,19 +346,15 @@ def calculate_params(
     rw = rw0 + (rw1 + rw2 * A) / (rw3 + A + rw4 * Elab) + rw5 * Elab**2
     aw = aw0 - (aw1 * Elab) / (-aw2 - Elab) + (aw3 - aw4 * Elab) * asym_factor
 
-    # surface absorption below 40 MeV for neutrons, and below 20 MeV for
-    # protons on A > 100. In the paper this is positive, which is probably a
-    # typo as the potential is absorptive (see the canceling minus signs in
-    # the central function above).
-    if projectile == (1, 0):
-        has_surface = Elab < 40
+    if (projectile == (1, 0) and Elab < 40) or (
+        projectile == (1, 1) and Elab < 20 and A > 100
+    ):
+        # In the paper this is positive, which is probably a typo
+        # as the potential is absorptive (see the canceling minus signs in
+        # the central function above).
+        ud = -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor)
     else:
-        has_surface = (Elab < 20) & (A > 100)
-    ud_grid = np.where(
-        has_surface, -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor), 0.0
-    )
-    # a float at one energy, an array over an energy grid
-    ud: Any = float(ud_grid) if np.ndim(ud_grid) == 0 else ud_grid
+        ud = 0
 
     rd = rd0 - rd2 * Elab - rd1 * A ** (-1.0 / 3)
     ad = ad0

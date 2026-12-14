@@ -332,6 +332,20 @@ def test_explicit_U1_for_n_minus_z_equal_one():
         ws.dwba(Up, Un)
 
 
+@pytest.mark.parametrize(
+    "target, match",
+    [((40, 20), "N > Z"), ((42, 22), "N > Z"), ((41, 20), "N - Z = 1")],
+)
+def test_isovector_factor_needs_n_minus_z_at_least_two(target, match):
+    A, Z = target
+    with pytest.raises(ValueError, match=match):
+        isovector_factor(Reaction(target, (1, 1), (1, 0), (A, Z + 1)))
+
+
+def test_isovector_factor_of_ca48():
+    assert isovector_factor(REACTION) == pytest.approx(np.sqrt(8) / 7)
+
+
 def test_U1_shape_is_validated(ws):
     Up, Un = potentials(ws)
     with pytest.raises(ValueError, match="mesh"):

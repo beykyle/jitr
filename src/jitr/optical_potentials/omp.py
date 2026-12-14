@@ -26,35 +26,43 @@ def energy_grid(evaluate):
 
     With scalar kinematics, ``evaluate`` is called as is. With kinematics
     over ``NE`` energies (``Reaction.kinematics(np.array([...]))``), it is
-    called with each kinematic field as a column ``(NE, 1)``, so energy-
-    dependent depths and geometries broadcast against the radial grid, and
-    every returned term is broadcast to ``(NE, *rgrid.shape)``: ready for
-    :class:`jitr.xs.coupled.Potential` on a workspace over the same energies.
+    called once per energy and every returned term is stacked to
+    ``(NE, *rgrid.shape)``, ready for :class:`jitr.xs.coupled.Potential` on a
+    workspace over the same energies. ``rgrid`` may have any shape, e.g.
+    ``(N, N)`` for the arguments of a nonlocal form. The models themselves
+    only ever see one energy.
     """
 
     @functools.wraps(evaluate)
     def wrapper(self, rgrid, reaction, kinematics, *params):
         if np.ndim(kinematics.Elab) != 1:
             return evaluate(self, rgrid, reaction, kinematics, *params)
-        columns = {
-            f.name: np.asarray(v)[:, None]
-            for f in dataclasses.fields(kinematics)
-            if np.ndim(v := getattr(kinematics, f.name)) == 1
-        }
-        terms = evaluate(
-            self, rgrid, reaction, dataclasses.replace(kinematics, **columns), *params
+        grid = [f.name for f in dataclasses.fields(kinematics)]
+        grid = [n for n in grid if np.ndim(getattr(kinematics, n)) == 1]
+        per_energy = [
+            evaluate(
+                self,
+                rgrid,
+                reaction,
+                dataclasses.replace(
+                    kinematics, **{n: getattr(kinematics, n)[i] for n in grid}
+                ),
+                *params,
+            )
+            for i in range(np.size(kinematics.Elab))
+        ]
+        return tuple(
+            _stack([_xp(t).broadcast_to(t, np.shape(rgrid)) for t in terms])
+            for terms in zip(*per_energy, strict=True)
         )
-        shape = (np.size(kinematics.Elab), *np.shape(rgrid))
-        return tuple(_on_grid(t, shape) for t in terms)
 
     return wrapper
 
 
-def _on_grid(term, shape):
-    """``term`` broadcast to ``shape``: a writable numpy array, or a jax array."""
-    if _xp(term) is not np:
-        return _xp(term).broadcast_to(term, shape)
-    return term * np.ones(shape)
+def _stack(terms):
+    """One array ``(NE, ...)`` from per-energy terms: a writable numpy array,
+    or a jax array if any term is one."""
+    return _xp(*terms).stack(terms)
 
 
 class SingleChannelOpticalModel:
@@ -90,12 +98,6 @@ class SingleChannelOpticalModel:
         return self.evaluate(rgrid, reaction, kinematics, *params)
 
 
-def _as_potential_array(result: complex | np.ndarray) -> PotentialArray:
-    """Return a potential result with repository-standard complex dtypes:
-    ``complex`` for scalars, complex arrays (numpy or jax) otherwise."""
-    return _complex(result)
-
-
 def central(
     r: ArrayOrScalar,
     Vv: float,
@@ -116,7 +118,7 @@ def central(
         - (-4 * ad) * Vd * woods_saxon_prime_safe(r, Rd, ad)
         - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
     )
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def spin_orbit(
@@ -124,7 +126,7 @@ def spin_orbit(
 ) -> PotentialArray:
     """Evaluate the default Thomas-form spin-orbit potential."""
     result = (Vso + 1j * Wso) / WAVENUMBER_PION**2 * thomas_safe(r, Rso, aso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 class LocalOpticalPotential(SingleChannelOpticalModel):

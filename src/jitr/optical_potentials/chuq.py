@@ -11,17 +11,17 @@ for details. Equation references are with respect to the former paper.
 import json
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions.reaction import Reaction
 from ..utils.constants import ALPHA, HBARC
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import SingleChannelOpticalModel, energy_grid
 from .potential_forms import (
+    _complex,
     coulomb_charged_sphere,
     thomas_safe,
     woods_saxon_prime_safe,
@@ -118,7 +118,7 @@ def central(
     imag_volume = 1j * W * woods_saxon_safe(r, Rd, ad)
     surface = -(4j * ad * Wd) * woods_saxon_prime_safe(r, Rd, ad)
     result = -volume - imag_volume - surface
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def spin_orbit(
@@ -135,13 +135,13 @@ def spin_orbit(
         aso: The diffuseness of the spin-orbit potential.
     """
     result = 2 * Vso * thomas_safe(r, Rso, aso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def calculate_params(
     projectile: tuple,
     target: tuple,
-    Elab: ArrayOrScalar,
+    Elab: float,
     V0: float = 52.9,
     Ve: float = -0.299,
     Vt: float = 13.1,
@@ -164,7 +164,7 @@ def calculate_params(
     aso: float = 0.63,
     rc: float = 1.24,
     rc_0: float = 0.12,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """
     Calculate the arguments for the central, spin_orbit, and
     coulomb_charged_sphere functions corresponding to the CHUQ potential

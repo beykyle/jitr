@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 from dataclasses import dataclass
 from typing import Any, Literal, TypeAlias
 
@@ -229,7 +230,8 @@ def resolve_parameterization(
       Girod, Phys. Rev. C 58, 1118 (1998), as implemented in TALYS. This is
       the JLMB potential.
 
-    ``None`` means no bundle: the explicit ``coeffs_*`` arguments are used.
+    ``None`` means no bundle: callers start from :data:`JLM1977` and apply
+    their explicit ``coeffs_*`` arguments.
     """
 
     if parameterization is None:
@@ -243,6 +245,32 @@ def resolve_parameterization(
         f"parameterization must be one of {sorted(_PARAMETERIZATION_ALIASES)}, "
         "a JLMParameterization instance, or None."
     )
+
+
+def _bundle(
+    parameterization: str | JLMParameterization | None, **overrides
+) -> JLMParameterization:
+    """The parameterization to use: a named or explicit bundle as is, or, for
+    ``None``, :data:`JLM1977` with any explicit ``coeffs_*`` and damping
+    arguments (``overrides`` that are not ``None``) replacing its fields.
+
+    Raises:
+        ValueError: If both a bundle and explicit overrides are given, since
+            the overrides would otherwise be silently ignored.
+    """
+    given = {k: v for k, v in overrides.items() if v is not None}
+    params = resolve_parameterization(parameterization)
+    if params is None:
+        return dataclasses.replace(JLM1977, name="custom", **given)
+    if given:
+        raise ValueError(
+            f"{', '.join(sorted(given))} cannot be combined with "
+            f"parameterization={params.name!r}, which sets them. Pass "
+            f"parameterization=dataclasses.replace(jlm.{params.name.upper()}, "
+            "...) to modify a bundle, or parameterization=None to start from "
+            "the JLM1977 defaults"
+        )
+    return params
 
 
 def fermi_energy_MeV(
@@ -500,14 +528,14 @@ def potential_JLM(
     E: float,
     V_C: FloatArray | None = None,
     parameterization: str | JLMParameterization | None = None,
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    D_damping: float = D_DAMPING,
-    coeffs_F: FloatArray = F_N_IM,
-    F_damping: float = F_DAMPING,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
+    coeffs_A: FloatArray | None = None,
+    coeffs_B: FloatArray | None = None,
+    coeffs_C: FloatArray | None = None,
+    coeffs_D: FloatArray | None = None,
+    D_damping: float | None = None,
+    coeffs_F: FloatArray | None = None,
+    F_damping: float | None = None,
+    coeffs_E_F: FloatArray | None = None,
     r_out: FloatArray | None = None,
 ) -> tuple[FloatArray, FloatArray]:
     """Evaluate the local-density JLM optical potential.
@@ -523,8 +551,11 @@ def potential_JLM(
             projectiles and ignored for neutrons.
         parameterization: Named kernel bundle (see
             :func:`resolve_parameterization`), e.g. ``'jlm1977'`` or
-            ``'bauge1998'``. If ``None``, the explicit ``coeffs_*`` and
-            damping arguments are used.
+            ``'bauge1998'``, or a :class:`JLMParameterization`. ``None``
+            (the default) starts from :data:`JLM1977` and applies any
+            explicit ``coeffs_*`` and damping arguments; those raise
+            ``ValueError`` together with a bundle (modify a bundle with
+            ``dataclasses.replace`` instead).
         coeffs_A: Real isoscalar coefficient table.
         coeffs_B: Real isovector coefficient table.
         coeffs_C: Momentum-dependent mass coefficient table.
@@ -550,27 +581,25 @@ def potential_JLM(
     A, Z = target
     N = A - Z
     alpha = (N - Z) / A
-    params = resolve_parameterization(parameterization)
-    if params is not None:
-        coeffs_A = params.coeffs_A
-        coeffs_B = params.coeffs_B
-        coeffs_C = params.coeffs_C
-        coeffs_D = params.coeffs_D
-        coeffs_F = params.coeffs_F
-        coeffs_E_F = params.coeffs_E_F
-        D_damping = params.D_damping
-        F_damping = params.F_damping
-        local_jlm_real_mode = params.local_jlm_real_mode
-        low_energy_offset = params.low_energy_E_F_offset
-        low_energy_coeffs = params.low_energy_E_F_coeffs
-        blend_energy = params.E_F_blend_energy
-        blend_width = params.E_F_blend_width
-    else:
-        local_jlm_real_mode = "linearized_delta_c"
-        low_energy_offset = None
-        low_energy_coeffs = None
-        blend_energy = EPS_F_BLEND_ENERGY
-        blend_width = EPS_F_BLEND_WIDTH
+    params = _bundle(
+        parameterization,
+        coeffs_A=coeffs_A,
+        coeffs_B=coeffs_B,
+        coeffs_C=coeffs_C,
+        coeffs_D=coeffs_D,
+        coeffs_F=coeffs_F,
+        coeffs_E_F=coeffs_E_F,
+        D_damping=D_damping,
+        F_damping=F_damping,
+    )
+    coeffs_A, coeffs_B, coeffs_C = params.coeffs_A, params.coeffs_B, params.coeffs_C
+    coeffs_D, coeffs_F, coeffs_E_F = params.coeffs_D, params.coeffs_F, params.coeffs_E_F
+    D_damping, F_damping = params.D_damping, params.F_damping
+    local_jlm_real_mode = params.local_jlm_real_mode
+    low_energy_offset = params.low_energy_E_F_offset
+    low_energy_coeffs = params.low_energy_E_F_coeffs
+    blend_energy = params.E_F_blend_energy
+    blend_width = params.E_F_blend_width
 
     E_F = fermi_energy_MeV(
         rho_fm3=rho_array,
@@ -866,40 +895,12 @@ def _jlmb_nuclear_matter(
     projectile: Projectile,
     E: float,
     V_C: FloatArray | None,
-    parameterization: str | JLMParameterization | None,
-    coeffs_A: FloatArray,
-    coeffs_B: FloatArray,
-    coeffs_C: FloatArray,
-    coeffs_D: FloatArray,
-    coeffs_F: FloatArray,
-    coeffs_E_F: FloatArray,
-    D_damping: float,
-    F_damping: float,
+    params: JLMParameterization,
 ) -> tuple[Any, ...]:
     """The JLMB nuclear-matter terms on ``folder.r_q``, before normalization
     and folding: ``(sign, alpha, V0, W0, V1, W1, m_tilde_over_m)``, with
     ``sign`` +1 for neutrons and -1 for protons. Arguments as in
     :func:`potential_JLMB`."""
-
-    params = resolve_parameterization(parameterization)
-    if params is not None:
-        coeffs_A = params.coeffs_A
-        coeffs_B = params.coeffs_B
-        coeffs_C = params.coeffs_C
-        coeffs_D = params.coeffs_D
-        coeffs_F = params.coeffs_F
-        coeffs_E_F = params.coeffs_E_F
-        D_damping = params.D_damping
-        F_damping = params.F_damping
-        low_energy_offset = params.low_energy_E_F_offset
-        low_energy_coeffs = params.low_energy_E_F_coeffs
-        blend_energy = params.E_F_blend_energy
-        blend_width = params.E_F_blend_width
-    else:
-        low_energy_offset = None
-        low_energy_coeffs = None
-        blend_energy = EPS_F_BLEND_ENERGY
-        blend_width = EPS_F_BLEND_WIDTH
 
     rho_n_array = np.asarray(rho_n_q, dtype=float)
     rho_p_array = np.asarray(rho_p_q, dtype=float)
@@ -924,29 +925,33 @@ def _jlmb_nuclear_matter(
 
     E_F_q = fermi_energy_MeV(
         rho_q,
-        coeffs=coeffs_E_F,
+        coeffs=params.coeffs_E_F,
         projectile_energy_MeV=E,
-        low_energy_offset=low_energy_offset,
-        low_energy_coeffs=low_energy_coeffs,
-        blend_energy=blend_energy,
-        blend_width=blend_width,
+        low_energy_offset=params.low_energy_E_F_offset,
+        low_energy_coeffs=params.low_energy_E_F_coeffs,
+        blend_energy=params.E_F_blend_energy,
+        blend_width=params.E_F_blend_width,
     )
-    V0_q = V0(rho_q, E_eff_q, coeffs=coeffs_A)
-    W0_q = W0(rho_q, E_eff_q, E_F=E_F_q, coeffs=coeffs_D, damping=D_damping)
-    V1_q = V1(rho_q, E_eff_q, E_F=E_F_q, coeffs_B=coeffs_B, coeffs_C=coeffs_C)
+    V0_q = V0(rho_q, E_eff_q, coeffs=params.coeffs_A)
+    W0_q = W0(
+        rho_q, E_eff_q, E_F=E_F_q, coeffs=params.coeffs_D, damping=params.D_damping
+    )
+    V1_q = V1(
+        rho_q, E_eff_q, E_F=E_F_q, coeffs_B=params.coeffs_B, coeffs_C=params.coeffs_C
+    )
     W1_q = W1(
         rho_q,
         E_eff_q,
         E_F=E_F_q,
-        coeffs_F=coeffs_F,
-        coeffs_A=coeffs_A,
-        coeffs_C=coeffs_C,
-        damping=F_damping,
+        coeffs_F=params.coeffs_F,
+        coeffs_A=params.coeffs_A,
+        coeffs_C=params.coeffs_C,
+        damping=params.F_damping,
     )
     # k-mass correction to the imaginary potential per Bauge et al. PRC 58, 1118 (1998).
     # The imaginary NM terms are scaled by m̃/m before folding, which produces
     # the surface-peaked imaginary potential characteristic of the JLMB prescription.
-    m_tilde_q = m_tilde_over_m(rho_q, E_eff_q, coeffs=coeffs_C)
+    m_tilde_q = m_tilde_over_m(rho_q, E_eff_q, coeffs=params.coeffs_C)
     return sign, alpha_q, V0_q, W0_q, V1_q, W1_q, m_tilde_q
 
 
@@ -959,14 +964,14 @@ def potential_JLMB(
     E: float,
     V_C: FloatArray | None = None,
     parameterization: str | JLMParameterization | None = "bauge1998",
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    coeffs_F: FloatArray = F_N_IM,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
-    D_damping: float = D_DAMPING,
-    F_damping: float = F_DAMPING,
+    coeffs_A: FloatArray | None = None,
+    coeffs_B: FloatArray | None = None,
+    coeffs_C: FloatArray | None = None,
+    coeffs_D: FloatArray | None = None,
+    coeffs_F: FloatArray | None = None,
+    coeffs_E_F: FloatArray | None = None,
+    D_damping: float | None = None,
+    F_damping: float | None = None,
     lambda_V: float = 1,
     lambda_W: float = 1,
     lambda_V1: float = 1,
@@ -990,8 +995,11 @@ def potential_JLMB(
         parameterization: Named kernel bundle (see
             :func:`resolve_parameterization`). The default ``'bauge1998'`` is
             JLMB; ``'jlm1977'`` gives the original JLM kernels with the JLMB
-            k-mass and folding. Pass ``None`` to use the explicit
-            ``coeffs_*`` and damping arguments, which are ignored otherwise.
+            k-mass and folding. With a bundle, explicit ``coeffs_*`` or
+            damping arguments raise ``ValueError``: modify a bundle with
+            ``dataclasses.replace(BAUGE1998, D_damping=...)``, or pass
+            ``None`` to start from :data:`JLM1977` with the explicit
+            arguments applied.
         coeffs_A: Real isoscalar coefficient table.
         coeffs_B: Real isovector coefficient table.
         coeffs_C: Momentum-dependent mass coefficient table.
@@ -1023,15 +1031,17 @@ def potential_JLMB(
         projectile,
         E,
         V_C,
-        parameterization,
-        coeffs_A,
-        coeffs_B,
-        coeffs_C,
-        coeffs_D,
-        coeffs_F,
-        coeffs_E_F,
-        D_damping,
-        F_damping,
+        _bundle(
+            parameterization,
+            coeffs_A=coeffs_A,
+            coeffs_B=coeffs_B,
+            coeffs_C=coeffs_C,
+            coeffs_D=coeffs_D,
+            coeffs_F=coeffs_F,
+            coeffs_E_F=coeffs_E_F,
+            D_damping=D_damping,
+            F_damping=F_damping,
+        ),
     )
     V_NM_q = lambda_V * (V0_q + sign * lambda_V1 * alpha_q * V1_q)
     W_NM_q = lambda_W * m_tilde_q * (W0_q + sign * lambda_W1 * alpha_q * W1_q)
@@ -1049,14 +1059,14 @@ def isovector_JLMB(
     E: float,
     V_C: FloatArray | None = None,
     parameterization: str | JLMParameterization | None = "bauge1998",
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    coeffs_F: FloatArray = F_N_IM,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
-    D_damping: float = D_DAMPING,
-    F_damping: float = F_DAMPING,
+    coeffs_A: FloatArray | None = None,
+    coeffs_B: FloatArray | None = None,
+    coeffs_C: FloatArray | None = None,
+    coeffs_D: FloatArray | None = None,
+    coeffs_F: FloatArray | None = None,
+    coeffs_E_F: FloatArray | None = None,
+    D_damping: float | None = None,
+    F_damping: float | None = None,
     lambda_V: float = 1,
     lambda_W: float = 1,
     lambda_V1: float = 1,
@@ -1114,15 +1124,17 @@ def isovector_JLMB(
         (1, 1) if V_C is not None else (1, 0),
         E,
         V_C,
-        parameterization,
-        coeffs_A,
-        coeffs_B,
-        coeffs_C,
-        coeffs_D,
-        coeffs_F,
-        coeffs_E_F,
-        D_damping,
-        F_damping,
+        _bundle(
+            parameterization,
+            coeffs_A=coeffs_A,
+            coeffs_B=coeffs_B,
+            coeffs_C=coeffs_C,
+            coeffs_D=coeffs_D,
+            coeffs_F=coeffs_F,
+            coeffs_E_F=coeffs_E_F,
+            D_damping=D_damping,
+            F_damping=F_damping,
+        ),
     )
     V_NM_q = lambda_V * lambda_V1 * alpha_q * V1_q
     W_NM_q = lambda_W * m_tilde_q * lambda_W1 * alpha_q * W1_q
@@ -1143,14 +1155,14 @@ def pn_transition_bauge2001(
     V_C: FloatArray | None = None,
     k_mass: bool = True,
     parameterization: str | JLMParameterization | None = "bauge1998",
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    coeffs_F: FloatArray = F_N_IM,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
-    D_damping: float = D_DAMPING,
-    F_damping: float = F_DAMPING,
+    coeffs_A: FloatArray | None = None,
+    coeffs_B: FloatArray | None = None,
+    coeffs_C: FloatArray | None = None,
+    coeffs_D: FloatArray | None = None,
+    coeffs_F: FloatArray | None = None,
+    coeffs_E_F: FloatArray | None = None,
+    D_damping: float | None = None,
+    F_damping: float | None = None,
     lambda_V: float = 1,
     lambda_W: float = 1,
     lambda_V1: float = 1,
@@ -1239,15 +1251,17 @@ def pn_transition_bauge2001(
         projectile,
         E,
         shift,
-        parameterization,
-        coeffs_A,
-        coeffs_B,
-        coeffs_C,
-        coeffs_D,
-        coeffs_F,
-        coeffs_E_F,
-        D_damping,
-        F_damping,
+        _bundle(
+            parameterization,
+            coeffs_A=coeffs_A,
+            coeffs_B=coeffs_B,
+            coeffs_C=coeffs_C,
+            coeffs_D=coeffs_D,
+            coeffs_F=coeffs_F,
+            coeffs_E_F=coeffs_E_F,
+            D_damping=D_damping,
+            F_damping=F_damping,
+        ),
     )
     r = folder.r_q if r_out is None else np.asarray(r_out, dtype=float)
     V1_r = folder.gaussian_fold(lambda_V * lambda_V1 * V1_q, t=t_r, r_out=r)

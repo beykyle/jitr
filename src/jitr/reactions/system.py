@@ -117,10 +117,11 @@ def spin_orbit(blocks: Blocks, levels) -> np.ndarray:
     r"""``2 l.s = j(j+1) - l(l+1) - s(s+1)`` on the diagonal of each block.
 
     For a spin-1/2 projectile this is :math:`l\cdot\sigma`, the convention of
-    jitr's spin-orbit potentials.
+    jitr's spin-orbit potentials. Padded (inactive) slots are 0.
     """
     s = np.array([lv.s for lv in levels])[blocks.level]
     ls = blocks.j * (blocks.j + 1) - blocks.l * (blocks.l + 1) - s * (s + 1)
+    ls = ls * blocks.active
     return ls[:, :, None] * np.eye(ls.shape[1])
 
 
@@ -153,10 +154,22 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
     matrix real and symmetric. For a spin-0 projectile this is the coupling
     of Descouvemont, Comput. Phys. Commun. 200 (2016) 199, Examples 3 and 4.
 
+    Only even multipoles are implemented. An odd ``lam`` couples channels
+    with odd ``l' - l``, for which :math:`i^{l'-l}` is imaginary and the
+    phase convention above does not give a real, symmetric matrix.
+
     Returns:
         The coupling matrix of each block, ``(NB, nch, nch)``; multiply by
         the form factor ``-β R U'(r)``.
+
+    Raises:
+        NotImplementedError: For odd ``lam``.
     """
+    if lam % 2:
+        raise NotImplementedError(
+            f"rotor couplings are implemented for even multipoles only, got "
+            f"lam = {lam}: odd multipoles need the imaginary phase i^(l'-l)"
+        )
     I = np.array([lv.I for lv in levels])  # noqa: E741
     s = np.array([lv.s for lv in levels])
     NB, nch = blocks.l.shape

@@ -24,8 +24,8 @@ Green's function of the neutron channel). Both methods then share the
 amplitudes of :mod:`jitr.xs.amplitudes` (entrance proton, exit neutron),
 giving ``dσ/dΩ = (1/2) Σ |f_m'm|^2``, ``A_y``, ``Q`` and the integrated cross
 section ``(π/k_p^2) Σ_b (2j+1)/2 |S_np|^2``. When :math:`U_1` is not given, each of
-its terms defaults to ``-(U_n - U_p) sqrt|N-Z| / (N - Z - 1)``, see
-:meth:`Workspace.transition`.
+its terms defaults to ``-(U_n - U_p) sqrt(N-Z) / (N - Z - 1)`` (see
+:func:`isovector_factor`, which also covers ``N - Z = 1`` targets).
 """
 
 from __future__ import annotations
@@ -59,14 +59,40 @@ class QuasielasticPnXS(NamedTuple):
 
 
 def isovector_factor(reaction: Reaction) -> float:
-    r"""Return :math:`\sqrt{|N-Z|}/(N-Z-1)` for the target of ``reaction``."""
+    r"""Return :math:`\sqrt{N-Z}/(N-Z-1)` for the target of ``reaction``.
+
+    With isovector terms :math:`\pm\frac{N-Z}{A} X` (+ for neutrons), the
+    proton sees the target (asymmetry :math:`N-Z`) and the neutron the
+    residual (asymmetry :math:`N-Z-2`), so
+    :math:`U_n - U_p = 2(N-Z-1) X / A`, while the Lane coupling to the
+    isobaric analog state is :math:`2\sqrt{N-Z}\, X / A`. Their ratio is this
+    factor (the default :math:`U_1` carries an extra minus sign, see
+    :meth:`Workspace.transition`).
+
+    Raises:
+        ValueError: If :math:`N \le Z`, where (p,n) reaches no analog state,
+            or if :math:`N - Z = 1`, where the isovector parts of
+            :math:`U_n` and :math:`U_p` cancel and the factor is 0/0. For
+            these mirror targets (p,n) is physical, but :math:`U_1` must be
+            given explicitly, e.g. from potentials of the *target*, at a
+            common energy and without the proton Coulomb correction:
+            :math:`U_1 = -[U_n(\text{target}) - U_p(\text{target})]/\sqrt{N-Z}`.
+    """
     N, Z = reaction.target.A - reaction.target.Z, reaction.target.Z
+    if N <= Z:
+        raise ValueError(
+            f"(p,n) on {reaction.target} (N = {N}, Z = {Z}) reaches no isobaric "
+            "analog state: the target needs N > Z"
+        )
     if N - Z == 1:
         raise ValueError(
-            f"the (p,n) isovector factor diverges for N - Z = 1 targets like "
-            f"{reaction.target}; supply U1 explicitly"
+            f"the default (p,n) coupling is 0/0 for N - Z = 1 targets like "
+            f"{reaction.target}: the isovector parts of U_n and U_p cancel. "
+            "Supply U1 explicitly, e.g. U1 = -[U_n(target) - U_p(target)] / "
+            "sqrt(N - Z) with both potentials on the target at a common energy "
+            "and without the proton Coulomb correction"
         )
-    return float(np.sqrt(abs(N - Z)) / (N - Z - 1))
+    return float(np.sqrt(N - Z) / (N - Z - 1))
 
 
 class Workspace:
@@ -146,7 +172,8 @@ class Workspace:
     def transition(self, Up: Potential, Un: Potential, U1: Potential | None = None):
         """The Lane coupling ``U1``: given terms as is, missing ones from the
         isovector difference of the neutron and proton potentials,
-        ``-(U_n - U_p) sqrt|N-Z| / (N - Z - 1)``.
+        ``-(U_n - U_p) sqrt(N-Z) / (N - Z - 1)`` (:func:`isovector_factor`;
+        for ``N - Z = 1`` targets every term of ``U1`` must be given).
 
         That difference uses ``U_n`` and ``U_p`` as passed, each evaluated at
         its own channel energy (``E_n`` and ``E_p``). For a term with a strong

@@ -455,6 +455,50 @@ class TestJLMPotentials:
         np.testing.assert_allclose(actual_v, expected_v, rtol=1e-12, atol=1e-12)
         np.testing.assert_allclose(actual_w, expected_w, rtol=1e-12, atol=1e-12)
 
+    def test_jlmb_bundle_and_explicit_coefficients_conflict(self):
+        import dataclasses
+
+        from jitr.folding import ILDAFolder
+
+        folder = ILDAFolder(r_max=14.0, n_quad=100)
+        rho_n_q = np.full_like(folder.r_q, 0.08)
+        rho_p_q = np.full_like(folder.r_q, 0.07)
+        args = (folder, rho_n_q, rho_p_q, (1, 0), (120, 50), 10.0)
+        for f in (jlm.potential_JLMB, jlm.isovector_JLMB):
+            fargs = args if f is jlm.potential_JLMB else args[:3] + args[4:]
+            with pytest.raises(ValueError, match="D_damping cannot be combined"):
+                f(*fargs, D_damping=300.0)
+        # a modified bundle is the supported way to change one field
+        bundle = dataclasses.replace(jlm.BAUGE1998, D_damping=300.0)
+        modified = jlm.potential_JLMB(*args, parameterization=bundle)
+        default = jlm.potential_JLMB(*args)
+        assert not np.allclose(modified[1], default[1])
+
+    def test_no_parameterization_is_jlm1977(self):
+        from jitr.folding import ILDAFolder
+
+        folder = ILDAFolder(r_max=14.0, n_quad=100)
+        rho = np.full_like(folder.r_q, 0.08)
+        args = (folder, rho, 0.9 * rho, (1, 0), (120, 50), 10.0)
+        for a, b in zip(
+            jlm.potential_JLMB(*args, parameterization=None),
+            jlm.potential_JLMB(*args, parameterization="jlm1977"),
+            strict=True,
+        ):
+            np.testing.assert_array_equal(a, b)
+        r = np.linspace(0, 6, 3)
+        rho = np.array([0.03, 0.08, 0.16])
+        with pytest.raises(ValueError, match="coeffs_D cannot be combined"):
+            jlm.potential_JLM(
+                r,
+                rho,
+                (1, 0),
+                (48, 20),
+                30.0,
+                parameterization="jlm1977",
+                coeffs_D=jlm.D_W0,
+            )
+
     def test_potential_jlmb_proton_requires_v_c(self):
         from jitr.folding import ILDAFolder
 

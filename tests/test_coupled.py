@@ -47,6 +47,22 @@ def test_rotor_blocks_are_padded():
     assert not blocks.active[J3][0, -1]
 
 
+def test_rotor_rejects_odd_multipoles():
+    levels = [Level(0, 1), Level(3, -1)]
+    with pytest.raises(NotImplementedError, match="even multipoles"):
+        rotor(jpi_blocks(levels, 6), levels, 3)
+
+
+def test_spin_orbit_is_zero_on_padded_slots():
+    levels = [Level(0, 1, 0.5), Level(2, 1, 0.5)]
+    blocks = jpi_blocks(levels, 4)
+    ls = spin_orbit(blocks, levels)
+    assert (~blocks.active).any()
+    np.testing.assert_array_equal(
+        ls[~blocks.active[:, :, None] | ~blocks.active[:, None, :]], 0
+    )
+
+
 def descouvemont_rotor(l, I, lp, Ip, J, lam):
     """Spin-0 rotor coupling as written for Descouvemont's Examples 3 and 4."""
     v = float(

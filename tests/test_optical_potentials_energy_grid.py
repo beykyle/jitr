@@ -51,3 +51,39 @@ def test_local_potential_and_scalar_energy():
         R, reaction, reaction.kinematics(20.0), *kduq.get_kd03(PROTON)
     )
     assert all(np.shape(t) == R.shape for t in terms)
+
+
+# (r + r')/2 on a 4 x 4 grid with 4 energies: an energy axis that broadcast
+# against the first grid axis would go unnoticed without the per-energy check
+R2 = 0.5 * np.add.outer(np.linspace(0.5, 9, 4), np.linspace(0.5, 9, 4))
+
+
+@pytest.mark.parametrize(
+    "model, params",
+    [
+        (kduq.KDUQ(NEUTRON), kduq.get_kd03(NEUTRON)),
+        (wlh.WLH(NEUTRON), wlh.get_samples(NEUTRON)[0]),
+    ],
+)
+def test_energy_grid_on_a_two_dimensional_radial_grid(model, params):
+    reaction = Reaction(target=(90, 40), projectile=NEUTRON, process="El")
+    E = [5.0, 20.0, 39.0, 60.0]
+    terms = model(R2, reaction, reaction.kinematics(np.array(E)), *params)
+    for e, Ee in enumerate(E):
+        single = model(R2, reaction, reaction.kinematics(Ee), *params)
+        for t, s in zip(terms, single, strict=True):
+            assert np.shape(t) == (len(E), *R2.shape)
+            np.testing.assert_allclose(t[e], np.broadcast_to(s, R2.shape))
+
+
+def test_energy_grid_with_jax_kinematics():
+    import jax.numpy as jnp
+
+    reaction = Reaction(target=(56, 26), projectile=NEUTRON, process="El")
+    E = [5.0, 30.0]
+    kin = reaction.kinematics(jnp.array(E))
+    params = kduq.get_kd03(NEUTRON)
+    terms = kduq.KDUQ(NEUTRON)(R, reaction, kin, *params)
+    expected = kduq.KDUQ(NEUTRON)(R, reaction, reaction.kinematics(np.array(E)), *params)
+    for t, s in zip(terms, expected, strict=True):
+        np.testing.assert_allclose(np.asarray(t), s)

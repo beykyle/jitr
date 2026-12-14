@@ -10,17 +10,17 @@ details. Equation references are with respect to (w.r.t.) this paper.
 import json
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions.reaction import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import SingleChannelOpticalModel, energy_grid
 from .potential_forms import (
+    _complex,
     coulomb_charged_sphere,
     thomas_safe,
     woods_saxon_prime_safe,
@@ -174,7 +174,7 @@ def central(
         - 1j * Wv * woods_saxon_safe(r, Rwv, awv)
         - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
     )
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def spin_orbit(
@@ -203,7 +203,7 @@ def spin_orbit(
     result = Vso / WAVENUMBER_PION**2 * thomas_safe(
         r, Rso, aso
     ) + 1j * Wso / WAVENUMBER_PION**2 * thomas_safe(r, Rwso, awso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 class Global:
@@ -379,7 +379,7 @@ class Global:
 def calculate_params(
     projectile: tuple,
     target: tuple,
-    Elab: ArrayOrScalar,
+    Elab: float,
     Ef_0: float,
     Ef_A: float,
     v1_0: float,
@@ -420,7 +420,7 @@ def calculate_params(
     rc_0: float = 0.0,
     rc_A: float = 0.0,
     rc_A2: float = 0.0,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """
     Calculate the arguments for the central, spin_orbit, and
     coulomb_charged_sphere functions corresponding to the KDUQ potential
