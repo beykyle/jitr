@@ -110,13 +110,21 @@ The parameterization bundles are named by author and year:
 | `parameterization="original"` (or `"jlm"`, `"paper"`) | `"jlm1977"` (`"original"` still accepted) |
 | `parameterization="talys"` (or `"revised"`, `"jlmb-talys"`) | `"bauge1998"` (`"jlmb1998"`, `"talys"` still accepted) |
 | `ORIGINAL_PARAMETERIZATION`, `TALYS_PARAMETERIZATION` | `JLM1977`, `BAUGE1998` (old names kept) |
+| `potential_JLMB(..., coeffs_D=..., D_damping=...)` (also `coeffs_A`, `coeffs_B`, `coeffs_C`, `coeffs_F`, `coeffs_E_F`, `F_damping`) | `parameterization=dataclasses.replace(BAUGE1998, coeffs_D=..., D_damping=...)` |
+| `parameterization=None` | `"jlm1977"`, the bundle `None` stood for |
+| `W0(..., damping_eps=...)`, `W1(..., damping_eps=...)` | gone (fixed at `DAMPING_EPS`) |
 
 `potential_JLMB`, `isovector_JLMB` and `pn_transition_bauge2001` now default to
 `parameterization="bauge1998"`, the refitted imaginary kernels of Bauge,
 Delaroche and Girod (1998) that define JLMB. In v3 the default was no bundle,
-so the original 1977 imaginary kernels were used. Pass
-`parameterization=None` to use explicit `coeffs_*` arguments, which a bundle
-otherwise overrides.
+so the original 1977 imaginary kernels were used; pass
+`parameterization="jlm1977"` for those. `potential_JLM` defaults to
+`"jlm1977"`.
+
+The coefficient tables and damping constants are fields of the bundle, not
+keyword arguments: to change one, pass a modified bundle,
+`parameterization=dataclasses.replace(BAUGE1998, D_damping=300.0)`. In v3 a
+named bundle silently overrode explicit coefficients.
 
 ## Quasi-elastic (p,n)
 
@@ -187,15 +195,6 @@ own Q-value.
 
 The mass and density tables are read on first use instead of at
 `import jitr`.
-
-## JLM parameter conflicts
-
-A named `parameterization` together with explicit `coeffs_*`, `D_damping`,
-`F_damping` or `coeffs_E_F` arguments now raises a `ValueError`. In v3 the
-bundle silently overrode the explicit arguments. To change one field of a
-bundle, pass
-`parameterization=dataclasses.replace(BAUGE1998, D_damping=...)`. With
-`parameterization=None`, unspecified fields take the JLM1977 values.
 
 ## Results that change
 

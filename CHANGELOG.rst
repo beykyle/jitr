@@ -63,8 +63,10 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   * ``isovector_factor`` raises for N <= Z, where there is no (p,n) isobaric
     analog state, and for N - Z = 1, where the default ``U1`` is 0/0. Its
     error message says how to build ``U1`` instead.
-  * The JLM/JLMB functions raise when a named ``parameterization`` is given
-    together with explicit coefficients, which the bundle used to override.
+  * The JLM/JLMB functions take their coefficients only from
+    ``parameterization`` (a name or a ``JLMParameterization``; modify one with
+    ``dataclasses.replace``). The ``coeffs_*`` and damping keywords, which a
+    named bundle silently overrode, are gone.
   * The energy-grid evaluation of the optical potentials is now correct
     for multi-dimensional radial grids and jax kinematics.
   * ``spin_orbit`` is zero on padded channel slots.

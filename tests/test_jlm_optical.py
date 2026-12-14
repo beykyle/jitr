@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import dataclasses
 import warnings
 
 import numpy as np
@@ -61,9 +62,11 @@ class TestJLMHelpers:
             assert jlm.resolve_parameterization(name) is jlm.JLM1977
         for name in ("bauge1998", "jlmb1998", "talys"):
             assert jlm.resolve_parameterization(name) is jlm.BAUGE1998
-        assert jlm.resolve_parameterization(None) is None
-        with pytest.raises(ValueError):
-            jlm.resolve_parameterization("paper")
+        custom = dataclasses.replace(jlm.BAUGE1998, D_damping=300.0)
+        assert jlm.resolve_parameterization(custom) is custom
+        for bad in ("paper", None):
+            with pytest.raises(ValueError):
+                jlm.resolve_parameterization(bad)
 
     def test_jlmb_defaults_to_bauge1998(self):
         import inspect
@@ -180,8 +183,9 @@ class TestJLMPotentials:
             (1, 0),
             target,
             energy,
-            D_damping=d_damping,
-            F_damping=f_damping,
+            parameterization=dataclasses.replace(
+                jlm.JLM1977, D_damping=d_damping, F_damping=f_damping
+            ),
         )
 
         np.testing.assert_allclose(actual_v, expected_v, rtol=1e-12, atol=1e-12)
@@ -230,8 +234,9 @@ class TestJLMPotentials:
             target,
             energy,
             V_C=v_c_grid,
-            D_damping=d_damping,
-            F_damping=f_damping,
+            parameterization=dataclasses.replace(
+                jlm.JLM1977, D_damping=d_damping, F_damping=f_damping
+            ),
         )
 
         np.testing.assert_allclose(actual_v, expected_v, rtol=1e-12, atol=1e-12)
@@ -376,7 +381,7 @@ class TestJLMPotentials:
             (1, 0),
             (48, 20),
             energy,
-            parameterization=None,
+            parameterization="jlm1977",
             r_out=folder.r_q,
         )
 
@@ -455,49 +460,31 @@ class TestJLMPotentials:
         np.testing.assert_allclose(actual_v, expected_v, rtol=1e-12, atol=1e-12)
         np.testing.assert_allclose(actual_w, expected_w, rtol=1e-12, atol=1e-12)
 
-    def test_jlmb_bundle_and_explicit_coefficients_conflict(self):
-        import dataclasses
-
+    def test_modified_bundle_changes_the_potential(self):
         from jitr.folding import ILDAFolder
 
         folder = ILDAFolder(r_max=14.0, n_quad=100)
         rho_n_q = np.full_like(folder.r_q, 0.08)
         rho_p_q = np.full_like(folder.r_q, 0.07)
         args = (folder, rho_n_q, rho_p_q, (1, 0), (120, 50), 10.0)
-        for f in (jlm.potential_JLMB, jlm.isovector_JLMB):
-            fargs = args if f is jlm.potential_JLMB else args[:3] + args[4:]
-            with pytest.raises(ValueError, match="D_damping cannot be combined"):
-                f(*fargs, D_damping=300.0)
-        # a modified bundle is the supported way to change one field
         bundle = dataclasses.replace(jlm.BAUGE1998, D_damping=300.0)
         modified = jlm.potential_JLMB(*args, parameterization=bundle)
         default = jlm.potential_JLMB(*args)
         assert not np.allclose(modified[1], default[1])
+        # the coefficients are fields of the bundle, not keywords
+        with pytest.raises(TypeError):
+            jlm.potential_JLMB(*args, D_damping=300.0)
 
-    def test_no_parameterization_is_jlm1977(self):
-        from jitr.folding import ILDAFolder
-
-        folder = ILDAFolder(r_max=14.0, n_quad=100)
-        rho = np.full_like(folder.r_q, 0.08)
-        args = (folder, rho, 0.9 * rho, (1, 0), (120, 50), 10.0)
+    def test_potential_jlm_defaults_to_jlm1977(self):
+        r = np.linspace(0, 6, 3)
+        rho = np.array([0.03, 0.08, 0.16])
+        args = (r, rho, (1, 0), (48, 20), 30.0)
         for a, b in zip(
-            jlm.potential_JLMB(*args, parameterization=None),
-            jlm.potential_JLMB(*args, parameterization="jlm1977"),
+            jlm.potential_JLM(*args),
+            jlm.potential_JLM(*args, parameterization="jlm1977"),
             strict=True,
         ):
             np.testing.assert_array_equal(a, b)
-        r = np.linspace(0, 6, 3)
-        rho = np.array([0.03, 0.08, 0.16])
-        with pytest.raises(ValueError, match="coeffs_D cannot be combined"):
-            jlm.potential_JLM(
-                r,
-                rho,
-                (1, 0),
-                (48, 20),
-                30.0,
-                parameterization="jlm1977",
-                coeffs_D=jlm.D_W0,
-            )
 
     def test_potential_jlmb_proton_requires_v_c(self):
         from jitr.folding import ILDAFolder
