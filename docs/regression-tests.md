@@ -15,7 +15,8 @@ Cases against LLNL [Frescox](https://github.com/LLNL/Frescox): eight
 elastic for p/n + `78Ni`, two quasi-elastic `(p,n)` to the isobaric
 analog state of `48Ca`, and four deuteron (spin 1) elastic on `58Ni`. F11
 and F12 also check the Madison-frame tensor analyzing powers
-`iT11, T20, T21, T22` (see `tests/regression/frescox/README.md`).
+`iT11, T20, T21, T22` (see `tests/regression/frescox/README.md`); F13 and F14,
+without a spin-orbit term, check that they all vanish.
 
 | Case | Reaction | Projectile | E\_lab (MeV) | Source deck |
 |------|----------|-----------|-------------|-------------|
@@ -51,6 +52,21 @@ Four JLM/JLMB elastic-scattering cases against TALYS 2.2 for `120Sn` at
 | T2   | n | 2 | stronger JLMB normalization |
 | T3   | p | 0 | Coulomb code path |
 | T4   | p | 2 | Coulomb + stronger normalization |
+
+Each case checks dσ/dΩ and the analyzing power `Ay` from ECIS. jitr agrees
+to 0.6% (n) and 0.4% (p) in dσ/dΩ once the builder reproduces two numerical
+choices of TALYS: a 0.01 fm shift of the density grid in its JLM folding, and
+ECIS's uniform-sphere Coulomb potential. Without them the neutron cases
+differ by about 4%. TALYS's own tabulated potential, solved by jitr,
+reproduces TALYS to 0.4%. See `tests/regression/talys/README.md`.
+
+## Tolerances
+
+Each tolerance is about twice the largest observed error, and every case
+uses at most 60% of its tolerance. A tolerance that is looser than numerical
+precision carries a `tolerance_notes` field in its JSON giving the reason.
+`uv run python -m tests.regression.tolerance_usage` prints how much of its
+tolerance each case uses.
 
 ```{toctree}
 :maxdepth: 1
