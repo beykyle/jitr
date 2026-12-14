@@ -30,7 +30,8 @@ its terms defaults to ``-(U_n - U_p) sqrt(N-Z) / (N - Z - 1)`` (see
 
 from __future__ import annotations
 
-from typing import NamedTuple
+import copy
+import dataclasses
 
 import jax
 import jax.numpy as jnp
@@ -46,16 +47,20 @@ from .coupled import Potential, potential_terms, promote
 PROTON, NEUTRON = 0, 1
 
 
-class QuasielasticPnXS(NamedTuple):
-    """(p,n) observables: ``dsdo`` (mb/sr), ``Ay`` and ``Q`` of shape
-    ``(NE, Nθ)``, the integrated cross section ``rxn_pn`` (mb), ``(NE,)``, and
-    the amplitudes ``f[e, m', m, θ]`` (fm) of :mod:`jitr.xs.amplitudes`."""
+@amplitudes.results_dataclass
+class QuasielasticPnXS(amplitudes.XS):
+    """(p,n) observables: the fields of :class:`~jitr.xs.amplitudes.XS`
+    (``dsdo`` in mb/sr, the proton analyzing powers ``T``, the integrated
+    (p,n) cross section ``sigma`` in mb and the amplitudes ``f``), with the
+    polarization ``Ay`` and ``Q`` of shape ``(NE, Nθ)``. A jax pytree."""
 
-    dsdo: jax.Array
     Ay: jax.Array
     Q: jax.Array
-    rxn_pn: jax.Array
-    f: jax.Array
+
+    @property
+    def rxn_pn(self) -> jax.Array:
+        """Integrated (p,n) cross section in mb, ``(NE,)`` (``sigma``)."""
+        return self.sigma
 
 
 def isovector_factor(reaction: Reaction) -> float:
@@ -157,12 +162,18 @@ class Workspace:
         self.born = (
             -4j * np.sqrt(mu[:, 0] * mu[:, 1]) / (HBARC**2 * np.sqrt(k[:, 0] * k[:, 1]))
         )
-        self.angles = angles
-        self._geometry = amplitudes.transition_geometry(self.lane, PROTON, NEUTRON)
-        if angles is not None:
-            self._tables = amplitudes.transition_tables(
-                self.lane, self._geometry, angles
-            )
+        self._transition = amplitudes.Transition(self.lane, PROTON, NEUTRON, angles)
+
+    @property
+    def angles(self):
+        """The workspace c.m. angles in radians, or ``None``."""
+        return self._transition.angles
+
+    def at_angles(self, angles) -> Workspace:
+        """The same workspace at other angles, sharing the solvers."""
+        ws = copy.copy(self)
+        ws._transition = self._transition.at_angles(angles)
+        return ws
 
     @property
     def r(self):
@@ -282,13 +293,12 @@ class Workspace:
 
     def xs_from_smatrix(self, S_np, angles=None) -> QuasielasticPnXS:
         """Observables from the (p,n) element of S, ``(NE, NB)``, at the
-        workspace angles or at ``angles``."""
-        if angles is None and self.angles is None:
-            raise ValueError("no angles: pass them here or to the workspace")
+        workspace angles or at ``angles`` (radians). Without either, only
+        ``rxn_pn`` is meaningful: the angular fields have shape ``(NE, 0)``."""
         tables = (
-            self._tables
+            self._transition.tables
             if angles is None
-            else amplitudes.transition_tables(self.lane, self._geometry, angles)
+            else self._transition.tables_at(angles)
         )
         return _pn_xs(S_np, tables)
 
@@ -299,4 +309,6 @@ def _pn_xs(S_np, tables) -> QuasielasticPnXS:
     S = jnp.zeros((*S_np.shape, 2, 2), complex).at[..., NEUTRON, PROTON].set(S_np)
     xs = amplitudes.observables(S, tables)
     Ay, Q = amplitudes.spin_half_polarization(xs)
-    return QuasielasticPnXS(dsdo=xs.dsdo, Ay=Ay, Q=Q, rxn_pn=xs.sigma, f=xs.f)
+    return QuasielasticPnXS(
+        **{f.name: getattr(xs, f.name) for f in dataclasses.fields(xs)}, Ay=Ay, Q=Q
+    )

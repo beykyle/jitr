@@ -375,3 +375,15 @@ def test_empty_neutron_potential_raises(ws):
     Up, _ = potentials(ws)
     with pytest.raises(TypeError, match="at least one"):
         ws.cc(Up, Potential(coulomb=Up.coulomb))
+
+
+def test_at_angles_and_integrated_only(ws):
+    Up, Un = potentials(ws)
+    full = ws.cc(Up, Un)
+    moved = ws.at_angles(ANGLES[::10])
+    assert moved.lane is ws.lane
+    np.testing.assert_allclose(moved.cc(Up, Un).dsdo, full.dsdo[:, ::10], rtol=1e-12)
+    bare = ws.at_angles(None).cc(Up, Un)
+    np.testing.assert_allclose(bare.rxn_pn, full.rxn_pn, rtol=1e-12)
+    assert bare.dsdo.shape == (1, 0)
+    np.testing.assert_allclose(full.Ay, np.sqrt(2) * full.iT11, atol=1e-12)

@@ -78,6 +78,18 @@ import jax.numpy as jnp
 import numpy as np
 import scipy.special as sc
 
+__all__ = [
+    "Mesh",
+    "fourier_bessel",
+    "fourier_bessel2",
+    "integrate",
+    "integrate2",
+    "interaction",
+    "laguerre",
+    "mesh",
+    "solve",
+]
+
 
 class Mesh(NamedTuple):
     """Lagrange-Legendre mesh on ``[0, a]``: nodes, weights, kinetic matrix

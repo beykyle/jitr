@@ -43,7 +43,9 @@ symmetrized.
 
 from __future__ import annotations
 
-from typing import NamedTuple
+import copy
+import dataclasses
+from typing import Any, NamedTuple
 
 import jax
 import jax.numpy as jnp
@@ -68,30 +70,98 @@ def projections(spin) -> np.ndarray:
     return np.arange(-spin, spin + 1)
 
 
+class GeometryArrays(NamedTuple):
+    """The array part of a :class:`Geometry`: channel pairs ``(block, exit
+    channel, entrance channel)``, their Clebsch-Gordan products, the
+    ``τ_kq`` matrices and the spin-average normalization."""
+
+    pair: Any  # (3, P)
+    W: Any  # (n_final, n_initial, P): Clebsch-Gordan products sqrt(2L0+1)
+    tau: Any  # (n_kq, n_initial, n_initial): <a|τ_kq|b>
+    norm: float  # 1 / ((2s+1)(2I+1))
+
+
 class Tables(NamedTuple):
-    """Geometry of one entrance -> exit transition at fixed angles and energies.
+    """Geometry of one entrance -> exit transition at fixed angles and energies."""
 
-    Channel pairs ``p`` are (block, exit channel, entrance channel).
-    """
-
-    W: jax.Array  # (n_final, n_initial, P): Clebsch-Gordan products sqrt(2L0+1)
+    geometry: GeometryArrays  # as jax arrays
     Y: jax.Array  # (n_final, n_initial, L, Nθ): Y_{L'}^{M_L'}(θ, 0)
     onehot: jax.Array  # (P, L): pair's exit l
-    pair: jax.Array  # (3, P): block, exit channel, entrance channel
     delta: jax.Array  # (P,): δ_{c c0}
     weight: jax.Array  # (P,): (2J+1) / ((2s+1)(2I+1))
     phase: jax.Array  # (NE, P): open * sqrt(4π) e^{i(σ+σ')} (i/2) / k0
     is_open: jax.Array  # (NE, P)
     coulomb: jax.Array  # (NE, n_final, n_initial, Nθ): δ F_c e^{2iσ0}
-    tau: jax.Array  # (n_kq, n_initial, n_initial): <a|τ_kq|b>
     k0: jax.Array  # (NE,)
-    norm: float  # 1 / ((2s+1)(2I+1))
 
 
-class XS(NamedTuple):
-    """``dsdo`` (mb/sr) and ``T`` (``T_kq`` for ``kq_labels``) of shape
-    ``(NE, ·, Nθ)``, the integrated exit cross section ``sigma`` (mb), and the
-    amplitudes ``f`` (fm), ``(NE, n_final, n_initial, Nθ)``."""
+class AnalyzingPowers:
+    """Labeled access to the analyzing powers ``T``, ``(..., n_kq, Nθ)``, of
+    a results object: :attr:`kq` labels the rows (:func:`kq_labels` of the
+    projectile spin, empty for spin 0)."""
+
+    T: jax.Array
+
+    @property
+    def kq(self) -> tuple[tuple[int, int], ...]:
+        """The ``(k, q)`` of each row of ``T``, from its length: ``2s`` with
+        ``2s(2s+3)/2`` rows."""
+        n, two_s = self.T.shape[-2], 0
+        while two_s * (two_s + 3) // 2 < n:
+            two_s += 1
+        return tuple(kq_labels(two_s / 2))
+
+    def Tkq(self, k: int, q: int) -> jax.Array:
+        """The complex ``T_kq``, ``(NE, Nθ)``."""
+        if (k, q) not in self.kq:
+            raise KeyError(
+                f"no T_{k}{q} for this projectile spin; available: {list(self.kq)}"
+            )
+        return self.T[..., self.kq.index((k, q)), :]
+
+    @property
+    def iT11(self) -> jax.Array:
+        """Vector analyzing power ``Re(i T11)`` (Madison convention)."""
+        return jnp.real(1j * self.Tkq(1, 1))
+
+    @property
+    def T20(self) -> jax.Array:
+        """Tensor analyzing power ``T20`` (real)."""
+        return jnp.real(self.Tkq(2, 0))
+
+    @property
+    def T21(self) -> jax.Array:
+        """Tensor analyzing power ``T21`` (real in the Madison convention)."""
+        return jnp.real(self.Tkq(2, 1))
+
+    @property
+    def T22(self) -> jax.Array:
+        """Tensor analyzing power ``T22`` (real)."""
+        return jnp.real(self.Tkq(2, 2))
+
+
+def results_dataclass(cls):
+    """Freeze ``cls`` as a dataclass registered with jax: it passes through
+    :func:`jax.jit` and :func:`jax.vmap` like a NamedTuple (fields that are
+    ``None`` are empty subtrees)."""
+    cls = dataclasses.dataclass(frozen=True)(cls)
+    fields = [f.name for f in dataclasses.fields(cls)]
+    return jax.tree_util.register_dataclass(cls, data_fields=fields, meta_fields=[])
+
+
+@results_dataclass
+class XS(AnalyzingPowers):
+    """Observables of one transition, the base of every results type.
+
+    Attributes:
+        dsdo: Differential cross section in mb/sr, ``(NE, Nθ)``.
+        T: Analyzing powers ``T_kq`` of the entrance projectile spin,
+            ``(NE, n_kq, Nθ)``, labeled by :attr:`kq` (see
+            :class:`AnalyzingPowers` for ``Tkq``, ``iT11``, ``T20``, ...).
+        sigma: Integrated cross section into the exit level in mb, ``(NE,)``
+            (for elastic scattering the nuclear part only).
+        f: Amplitudes ``f[e, m', m, θ]`` in fm, ``(NE, n_final, n_initial, Nθ)``.
+    """
 
     dsdo: jax.Array
     T: jax.Array
@@ -105,18 +175,15 @@ def kq_labels(spin) -> list[tuple[int, int]]:
 
 
 class Geometry(NamedTuple):
-    """The angle- and energy-independent part of a transition: channel pairs
-    ``(block, exit channel, entrance channel)``, their Clebsch-Gordan
-    products and weights, and the ``τ_kq`` matrices."""
+    """The angle- and energy-independent part of a transition: the entrance
+    and exit levels, their spin projections ``(m, M)`` and the
+    :class:`GeometryArrays`."""
 
     entrance: int
     exit: int
     initial: list  # (m, M) of the entrance level
     final: list  # (m', M') of the exit level
-    pair: np.ndarray  # (3, P)
-    W: np.ndarray  # (n_final, n_initial, P)
-    tau: np.ndarray  # (n_kq, n_initial, n_initial): <a|τ_kq|b>
-    norm: float  # 1 / ((2s+1)(2I+1))
+    arrays: GeometryArrays
 
 
 def transition_geometry(ws, entrance: int, exit: int) -> Geometry:
@@ -167,14 +234,14 @@ def transition_geometry(ws, entrance: int, exit: int) -> Geometry:
         ]
     ).reshape(-1, len(initial), len(initial))
     norm = 1 / ((2 * s0 + 1) * (2 * I0 + 1))
-    return Geometry(entrance, exit, initial, final, pairs, W, tau, norm)
+    return Geometry(entrance, exit, initial, final, GeometryArrays(pairs, W, tau, norm))
 
 
 def transition_tables(ws, g: Geometry, angles, energies=slice(None)) -> Tables:
     """Tables for :func:`observables` at ``angles`` (radians) and the selected
     workspace energies, from the transition's :class:`Geometry`."""
     b = ws.blocks
-    pb, pc, pc0 = g.pair
+    pb, pc, pc0 = g.arrays.pair
     L = b.l[pb, pc]
     lmax = int(b.l.max())
     Y = np.zeros((len(g.final), len(g.initial), lmax + 1, len(angles)), complex)
@@ -208,18 +275,20 @@ def transition_tables(ws, g: Geometry, angles, energies=slice(None)) -> Tables:
         is_open0 = (ws.k2_level[energies, g.entrance] > 0)[:, None]  # closed: no Fc
         coulomb = np.eye(n)[None, :, :, None] * (is_open0 * Fc)[:, None, None, :]
     return Tables(
-        W=jnp.asarray(g.W),
+        geometry=GeometryArrays(
+            pair=jnp.asarray(g.arrays.pair),
+            W=jnp.asarray(g.arrays.W),
+            tau=jnp.asarray(g.arrays.tau),
+            norm=g.arrays.norm,
+        ),
         Y=jnp.asarray(Y),
         onehot=jnp.asarray(L[:, None] == np.arange(lmax + 1)),
-        pair=jnp.asarray(g.pair),
         delta=jnp.asarray(pc == pc0) * elastic,
-        weight=jnp.asarray((2 * b.J[pb] + 1) * g.norm),
+        weight=jnp.asarray((2 * b.J[pb] + 1) * g.arrays.norm),
         phase=jnp.asarray(phase),
         is_open=jnp.asarray(is_open),
         coulomb=jnp.asarray(coulomb),
-        tau=jnp.asarray(g.tau),
         k0=jnp.asarray(k0),
-        norm=g.norm,
     )
 
 
@@ -227,12 +296,13 @@ def transition_tables(ws, g: Geometry, angles, energies=slice(None)) -> Tables:
 def observables(S, t: Tables) -> XS:
     """Observables from the S-matrix ``(NE, NB, nch, nch)`` of the
     workspace (and energies) the tables were built for."""
-    pb, pc, pc0 = t.pair
+    g = t.geometry
+    pb, pc, pc0 = g.pair
     X = t.phase * (t.delta - S[:, pb, pc, pc0])
-    B = jnp.einsum("fip,ep,pl->efil", t.W, X, t.onehot)
+    B = jnp.einsum("fip,ep,pl->efil", g.W, X, t.onehot)
     f = jnp.einsum("efil,filt->efit", B, t.Y) + t.coulomb
     total = jnp.sum(jnp.abs(f) ** 2, axis=(1, 2))
-    traces = jnp.einsum("efat,kab,efbt->ekt", f, t.tau, jnp.conj(f))
+    traces = jnp.einsum("efat,kab,efbt->ekt", f, g.tau, jnp.conj(f))
     sigma = (
         jnp.pi
         / t.k0**2
@@ -241,11 +311,41 @@ def observables(S, t: Tables) -> XS:
         )
     )
     return XS(
-        dsdo=10 * t.norm * total,
+        dsdo=10 * g.norm * total,
         T=traces / jnp.maximum(total, 1e-30)[:, None],
         sigma=10 * sigma,
         f=f,
     )
+
+
+class Transition:
+    """Angles of one ``entrance -> exit`` transition of a coupled-channels
+    workspace: the Clebsch-Gordan :class:`Geometry` is built once, and the
+    tables at the transition's angles are cached. Without angles the tables
+    hold none, and only integrated cross sections are meaningful."""
+
+    def __init__(self, ws, entrance: int, exit: int, angles=None):
+        self.ws = ws
+        self.geometry = transition_geometry(ws, entrance, exit)
+        self._set(angles)
+
+    def _set(self, angles):
+        self.angles = None if angles is None else np.asarray(angles)
+        self.tables = self.tables_at(angles)
+
+    def tables_at(self, angles=None, energies=slice(None)) -> Tables:
+        """Tables at ``angles`` (radians, or ``None`` for none) and the
+        selected workspace energies."""
+        empty = np.empty(0)
+        return transition_tables(
+            self.ws, self.geometry, empty if angles is None else angles, energies
+        )
+
+    def at_angles(self, angles) -> Transition:
+        """The same transition at other angles, sharing the geometry."""
+        other = copy.copy(self)
+        other._set(angles)
+        return other
 
 
 def spin_half_polarization(xs: XS):

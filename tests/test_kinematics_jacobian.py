@@ -65,8 +65,8 @@ def test_reaction_frame_round_trip_with_Q(target, Elab, Q):
     rxn = _pn(target)
     Ecm = _k(rxn, Elab).Ecm
     theta_cm = np.array([0.0, 10.0, 45.0, 90.0, 135.0, 170.0, 180.0])
-    theta_lab = rxn.to_lab_frame(theta_cm, Ecm, Q)
-    assert_allclose(rxn.to_cm_frame(theta_lab, Ecm, Q), theta_cm, atol=1e-9)
+    theta_lab = rxn.to_lab_frame(theta_cm, Ecm=Ecm, Q=Q)
+    assert_allclose(rxn.to_cm_frame(theta_lab, Ecm=Ecm, Q=Q), theta_cm, atol=1e-9)
 
 
 @pytest.mark.parametrize("target,Elab,Q", PN_CASES)
@@ -91,8 +91,8 @@ def test_elastic_round_trip_reaction():
     Elab = 14.0
     theta_cm = np.linspace(0.0, 180.0, 37)
     Ecm = _k(rxn, Elab).Ecm
-    theta_lab = rxn.to_lab_frame(theta_cm, Ecm, 0.0)
-    assert_allclose(rxn.to_cm_frame(theta_lab, Ecm, 0.0), theta_cm, atol=1e-9)
+    theta_lab = rxn.to_lab_frame(theta_cm, Ecm=Ecm, Q=0.0)
+    assert_allclose(rxn.to_cm_frame(theta_lab, Ecm=Ecm, Q=0.0), theta_cm, atol=1e-9)
 
 
 @pytest.mark.parametrize("rho_masses", [(1.0, 12.0), (1.0, 2.0), (4.0, 5.0)])
@@ -361,8 +361,8 @@ def _all_outputs(rxn, k, Q, relativistic):
         rxn.jacobian_lab_to_cm(ANGLES, k, Q, relativistic),
         *rxn.dsigma_lab_to_cm(xs, ANGLES, k, Q, relativistic),
         *rxn.dsigma_cm_to_lab(xs, ANGLES, k, Q, relativistic),
-        rxn.to_lab_frame(ANGLES, k.Ecm, Q),
-        rxn.to_cm_frame(ANGLES, k.Ecm, Q),
+        rxn.to_lab_frame(ANGLES, Ecm=k.Ecm, Q=Q),
+        rxn.to_cm_frame(ANGLES, Ecm=k.Ecm, Q=Q),
     )
 
 
@@ -395,8 +395,8 @@ def test_output_shapes(relativistic):
                 rxn.jacobian_lab_to_cm(th, k, -2.94, relativistic),
                 *rxn.dsigma_lab_to_cm(1.0, th, k, -2.94, relativistic),
                 *rxn.dsigma_cm_to_lab(np.ones(th.shape), th, k, -2.94, relativistic),
-                rxn.to_lab_frame(th, k.Ecm, -2.94),
-                rxn.to_cm_frame(th, k.Ecm, -2.94),
+                rxn.to_lab_frame(th, Ecm=k.Ecm, Q=-2.94),
+                rxn.to_cm_frame(th, Ecm=k.Ecm, Q=-2.94),
             )
             for o in outputs:
                 assert o.shape == (*e_shape, *th.shape)
@@ -507,7 +507,7 @@ def test_check_raises_with_offending_energies(relativistic):
     with pytest.raises(ValueError, match="closed"):
         rxn.dsigma_cm_to_lab([1.0], [30.0], k, -2.94, relativistic, check=True)
     with pytest.raises(ValueError, match="closed"):
-        rxn.to_cm_frame([30.0], k.Ecm, -2.94, check=True)
+        rxn.to_cm_frame([30.0], Ecm=k.Ecm, Q=-2.94, check=True)
     with pytest.raises(ValueError, match=r"\[0, 180\]"):
         jacobian_lab_to_cm(
             [200.0], ma, mb, mc, md, rxn.kinematics(35.0), -2.94, check=True
@@ -523,3 +523,16 @@ def test_check_raises_with_offending_energies(relativistic):
         jax.jit(jacobian_lab_to_cm, static_argnames=("relativistic", "check"))(
             [30.0], ma, mb, mc, md, k_ok, -2.94, relativistic=relativistic, check=True
         )
+
+
+def test_frame_transforms_take_ecm_by_keyword_and_default_q():
+    """A positional energy (a v3-style Elab) is rejected, and Q defaults to
+    the reaction's own."""
+    rxn = Reaction(target=(48, 20), projectile=(1, 1), process="El")
+    theta = np.array([20.0, 60.0])
+    with pytest.raises(TypeError):
+        rxn.to_cm_frame(theta, 30.0, 0.0)
+    Ecm = rxn.kinematics(30.0).Ecm
+    assert_allclose(
+        rxn.to_lab_frame(theta, Ecm=Ecm), rxn.to_lab_frame(theta, Ecm=Ecm, Q=rxn.Q)
+    )

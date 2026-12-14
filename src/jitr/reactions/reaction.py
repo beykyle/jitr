@@ -652,7 +652,12 @@ class Reaction:
         )
 
     def to_lab_frame(
-        self, theta_cm: ArrayLike, Ecm: ArrayLike, Q: ArrayLike, check: bool = False
+        self,
+        theta_cm: ArrayLike,
+        *,
+        Ecm: ArrayLike,
+        Q: ArrayLike | None = None,
+        check: bool = False,
     ) -> jax.Array:
         """
         Convert angles from the center-of-mass frame to the laboratory frame
@@ -666,29 +671,21 @@ class Reaction:
         Args:
             theta_cm: Angles in the center-of-mass frame in degrees.
             Ecm: Entrance-channel center-of-mass energy in MeV, scalar or
-                array.
-            Q: Q-value of the reaction.
+                array (e.g. ``self.kinematics(Elab).Ecm``). Keyword-only, so
+                a lab energy cannot be passed by mistake.
+            Q: Q-value of the reaction; defaults to ``self.Q``.
             check: Raise ``ValueError`` (outside jit) instead of NaN.
         """
-        if self.product is None or self.residual is None:
-            raise ValueError(
-                "to_lab_frame() requires both product and residual to be defined. "
-                f"This reaction ({self.reaction_string}) does not have a defined "
-                "product and/or residual."
-            )
-        return kin.cm_to_lab_frame(
-            theta_cm,
-            self.projectile.m0,
-            self.target.m0,
-            self.product.m0,
-            self.residual.m0,
-            Ecm,
-            Q,
-            check=check,
-        )
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "to_lab_frame")
+        return kin.cm_to_lab_frame(theta_cm, ma, mb, mc, md, Ecm, Q, check=check)
 
     def to_cm_frame(
-        self, theta_lab: ArrayLike, Ecm: ArrayLike, Q: ArrayLike, check: bool = False
+        self,
+        theta_lab: ArrayLike,
+        *,
+        Ecm: ArrayLike,
+        Q: ArrayLike | None = None,
+        check: bool = False,
     ) -> jax.Array:
         """
         Convert angles from the laboratory (target rest frame) frame to the
@@ -703,26 +700,13 @@ class Reaction:
         Args:
             theta_lab: Angles in the laboratory frame in degrees.
             Ecm: Entrance-channel center-of-mass energy in MeV (e.g.
-                ``self.kinematics(Elab).Ecm``), as for :meth:`to_lab_frame`.
-            Q: Q-value of the reaction.
+                ``self.kinematics(Elab).Ecm``), keyword-only as for
+                :meth:`to_lab_frame`.
+            Q: Q-value of the reaction; defaults to ``self.Q``.
             check: Raise ``ValueError`` (outside jit) instead of NaN.
         """
-        if self.product is None or self.residual is None:
-            raise ValueError(
-                "to_cm_frame() requires both product and residual to be defined. "
-                f"This reaction ({self.reaction_string}) does not have a defined "
-                "product and/or residual."
-            )
-        return kin.lab_to_cm_frame(
-            theta_lab,
-            self.projectile.m0,
-            self.target.m0,
-            self.product.m0,
-            self.residual.m0,
-            Ecm,
-            Q,
-            check=check,
-        )
+        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "to_cm_frame")
+        return kin.lab_to_cm_frame(theta_lab, ma, mb, mc, md, Ecm, Q, check=check)
 
     def _frame_masses_and_Q(
         self, Q: ArrayLike | None, caller: str

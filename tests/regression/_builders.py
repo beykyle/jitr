@@ -47,15 +47,11 @@ class BuiltCase:
         at the reference angles."""
         result = getattr(self.workspace, self.method)(**self.xs_kwargs)
         out = {"dsdo_mb_per_sr": np.asarray(result.dsdo[0])}
-        Ay = getattr(result, "Ay", None)
-        if Ay is not None:
-            out["Ay"] = np.asarray(Ay[0])
-        T = getattr(result, "T", None)
-        if T is not None and T.shape[1] == 5:  # spin 1: (1,0),(1,1),(2,0),(2,1),(2,2)
-            T = np.asarray(T[0])
-            out.update(
-                iT11=np.real(1j * T[1]), T20=T[2].real, T21=T[3].real, T22=T[4].real
-            )
+        if result.Ay is not None:
+            out["Ay"] = np.asarray(result.Ay[0])
+        if (2, 2) in result.kq:  # spin 1
+            for name in ("iT11", "T20", "T21", "T22"):
+                out[name] = np.asarray(getattr(result, name)[0])
         return out
 
 

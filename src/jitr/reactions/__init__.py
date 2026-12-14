@@ -18,7 +18,7 @@ from .reaction import (
     get_symbol,
     these_things_are_all_nuclei,
 )
-from .system import Blocks, Level, jpi_blocks, rotor, spin_orbit
+from .system import Blocks, Level, asymptotics, jpi_blocks, rotor, spin_orbit
 
 __all__ = [
     "AbsorptionReaction",
@@ -35,6 +35,7 @@ __all__ = [
     "Positron",
     "Reaction",
     "TotalReaction",
+    "asymptotics",
     "cluster_separation_energy",
     "get_latex",
     "get_symbol",

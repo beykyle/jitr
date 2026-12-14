@@ -36,7 +36,7 @@ def test_elastic_batch_equals_loop():
     potentials = kduq_samples(P48CA, ws, kin, (1, 1))
     batch = jax.vmap(ws.xs)(stack(potentials))
     for i, p in enumerate(potentials):
-        for a, b in zip(batch, ws.xs(p), strict=True):
+        for a, b in zip(jax.tree.leaves(batch), jax.tree.leaves(ws.xs(p)), strict=True):
             np.testing.assert_allclose(a[i], b, rtol=1e-10, atol=1e-13)
     S = jax.vmap(ws.smatrix)(stack(potentials))
     assert S.shape == (len(potentials), *ws.smatrix(potentials[0]).shape)

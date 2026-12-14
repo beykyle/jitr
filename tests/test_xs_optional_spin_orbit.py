@@ -1,3 +1,4 @@
+import jax
 import numpy as np
 
 from jitr.reactions import ElasticReaction
@@ -24,5 +25,5 @@ def test_elastic_workspace_treats_missing_spin_orbit_as_zero() -> None:
     central = _gaussian_potential(workspace.r, -25.0 - 2.5j, 3.0)
     omitted = workspace.xs(Potential(central=central))
     explicit = workspace.xs(Potential(central=central, spin_orbit=0 * central))
-    for a, b in zip(omitted, explicit, strict=True):
+    for a, b in zip(jax.tree.leaves(omitted), jax.tree.leaves(explicit), strict=True):
         np.testing.assert_allclose(a, b)
