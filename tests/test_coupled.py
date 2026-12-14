@@ -12,7 +12,7 @@ from jitr.utils.constants import HBARC
 from jitr.utils.kinematics import classical_kinematics, level_kinematics
 from jitr.xs import coupled
 
-GOLDENS = Path(__file__).parent / "characterization" / "data"
+GOLDENS = Path(__file__).parent / "data" / "v3_goldens"
 
 
 def test_spin_half_on_spin_zero_has_one_channel_per_block():

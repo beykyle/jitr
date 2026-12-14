@@ -21,7 +21,7 @@ from jitr.reactions import Reaction
 from jitr.xs.coupled import Potential
 from jitr.xs.quasielastic_pn import NEUTRON, PROTON, Workspace, isovector_factor
 
-GOLDEN = Path(__file__).parent / "characterization" / "data" / "pn_48ca.npz"
+GOLDEN = Path(__file__).parent / "data" / "v3_goldens" / "pn_48ca.npz"
 REACTION = Reaction((48, 20), (1, 1), (1, 0), (48, 21))
 ANGLES = np.linspace(1e-3, np.pi - 1e-3, 361)
 LMAX, RADIUS, NBASIS = 15, 14.0, 35

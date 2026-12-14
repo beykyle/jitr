@@ -18,7 +18,7 @@ from jitr.reactions import Reaction
 from jitr.xs.coupled import Potential
 from jitr.xs.elastic import Workspace
 
-GOLDENS = Path(__file__).parent / "characterization" / "data"
+GOLDENS = Path(__file__).parent / "data" / "v3_goldens"
 P48CA = Reaction(target=(48, 20), projectile=(1, 1), process="El")
 ANGLES = np.linspace(0.05, np.pi - 0.05, 40)
 
