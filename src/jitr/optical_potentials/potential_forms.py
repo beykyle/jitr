@@ -52,8 +52,18 @@ def perey_buck_nonlocal(
 def _xp(*args):
     """``jax.numpy`` if any argument is a jax array (or tracer), else ``numpy``.
 
-    The shapes below then work on numpy inputs exactly as before and are
-    differentiable with :mod:`jax` when any argument (e.g. a radius) is traced.
+    The shapes below work on both, for two reasons:
+
+    - Gradients: with a traced argument (a radius, a depth under
+      :func:`jax.grad` or :func:`jax.jit`) the shape is a jax expression, so
+      a potential is differentiable in its parameters.
+    - Speed: outside jit, numpy is much faster on these small arrays. An eager
+      ``jnp`` Woods-Saxon on 200 points takes about 15x as long as numpy's
+      (dispatch overhead per operation), and UQ loops evaluate a potential
+      for every parameter sample without jit.
+
+    Working only in ``jnp`` would be simpler, but it would make every eager
+    potential evaluation in a sampling loop that much slower.
     """
     return jnp if any(isinstance(a, jax.Array) for a in args) else np
 
@@ -164,10 +174,10 @@ def yamaguchi_potential(r: float, rp: float, *params: float) -> float:
 
 
 def yamaguchi_swave_delta(k: float, *params: float) -> np.float64:
-    """Return the analytic s-wave phase shift (degrees, modulo 180) for the
+    r"""Return the analytic s-wave phase shift (degrees, modulo 180) for the
     Yamaguchi potential whose bound state has wavenumber ``alpha``:
-    ``k cot δ = -1/a_s + ...`` with a positive scattering length
-    ``a_s = 2(α+β)^2 / (αβ(α+2β))``."""
+    :math:`k \cot\delta = -1/a_s + \dots` with a positive scattering length
+    :math:`a_s = 2(\alpha+\beta)^2 / (\alpha\beta(\alpha+2\beta))`."""
     _, b, a = params
     denominator = 2 * (a + b) ** 2
 

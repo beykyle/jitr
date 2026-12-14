@@ -2,13 +2,11 @@
 
 from __future__ import annotations
 
-import functools
 from typing import NamedTuple
 
 import numpy as np
-from sympy import Rational
-from sympy.physics.wigner import wigner_3j, wigner_6j
 
+from ..utils.angular_momentum import doubled, hat, wigner_3j, wigner_6j
 from ..utils.free_solutions import coulomb_hankel_table, whittaker_log_derivative
 
 __all__ = ["Blocks", "Level", "asymptotics", "jpi_blocks", "rotor", "spin_orbit"]
@@ -70,11 +68,11 @@ def jpi_blocks(levels, lmax, J=None, parity=None) -> Blocks:
         (level, l, j) so the first level's channels come first.
     """
     # work in doubled angular momenta so half-integers are exact
-    s2 = [round(2 * lv.s) for lv in levels]
-    I2 = [round(2 * lv.I) for lv in levels]
+    s2 = [doubled(level.s) for level in levels]
+    I2 = [doubled(level.I) for level in levels]
     J2max = 2 * lmax + max(s2) + max(I2)
-    wanted = None if J is None else {round(2 * x) for x in np.atleast_1d(J)}
-    blocks = []
+    wanted = None if J is None else {doubled(x) for x in np.atleast_1d(J)}
+    found = []
     for J2 in range(J2max + 1):
         if wanted is not None and J2 not in wanted:
             continue
@@ -83,29 +81,30 @@ def jpi_blocks(levels, lmax, J=None, parity=None) -> Blocks:
                 continue
             channels = [
                 (alpha, l2 // 2, j2 / 2)
-                for alpha, lv in enumerate(levels)
+                for alpha, level in enumerate(levels)
                 for j2 in range(abs(J2 - I2[alpha]), J2 + I2[alpha] + 1, 2)
                 for l2 in range(abs(j2 - s2[alpha]), j2 + s2[alpha] + 1, 2)
                 if l2 % 2 == 0
                 and l2 // 2 <= lmax
-                and lv.parity * (-1) ** (l2 // 2) == pi
+                and level.parity * (-1) ** (l2 // 2) == pi
             ]
             if channels:
-                blocks.append((J2 / 2, pi, sorted(channels)))
-    if not blocks:
+                found.append((J2 / 2, pi, sorted(channels)))
+    if not found:
         raise ValueError("no J^pi block has a channel: check the J and parity filters")
-    nch = max(len(ch) for _, _, ch in blocks)
-    NB = len(blocks)
+    nch = max(len(channels) for _, _, channels in found)
+    NB = len(found)
     l = np.zeros((NB, nch), int)
     j = np.zeros((NB, nch))
     level = np.zeros((NB, nch), int)
     active = np.zeros((NB, nch), bool)
-    for b, (_, _, channels) in enumerate(blocks):
-        for c, (alpha, lc, jc) in enumerate(channels):
-            level[b, c], l[b, c], j[b, c], active[b, c] = alpha, lc, jc, True
+    for block, (_, _, channels) in enumerate(found):
+        for slot, (alpha, l_c, j_c) in enumerate(channels):
+            level[block, slot], l[block, slot], j[block, slot] = alpha, l_c, j_c
+            active[block, slot] = True
     return Blocks(
-        J=np.array([x[0] for x in blocks]),
-        parity=np.array([x[1] for x in blocks]),
+        J=np.array([J_b for J_b, _, _ in found]),
+        parity=np.array([pi for _, pi, _ in found]),
         l=l,
         j=j,
         level=level,
@@ -119,37 +118,30 @@ def spin_orbit(blocks: Blocks, levels) -> np.ndarray:
     For a spin-1/2 projectile this is :math:`l\cdot\sigma`, the convention of
     jitr's spin-orbit potentials. Padded (inactive) slots are 0.
     """
-    s = np.array([lv.s for lv in levels])[blocks.level]
-    ls = blocks.j * (blocks.j + 1) - blocks.l * (blocks.l + 1) - s * (s + 1)
-    ls = ls * blocks.active
-    return ls[:, :, None] * np.eye(ls.shape[1])
-
-
-@functools.cache
-def _wigner(kind: str, *args2: int) -> float:
-    """3j or 6j symbol with doubled integer arguments."""
-    args = [Rational(a, 2) for a in args2]
-    return float(wigner_3j(*args) if kind == "3j" else wigner_6j(*args))
+    s = np.array([level.s for level in levels])[blocks.level]
+    two_ls = blocks.j * (blocks.j + 1) - blocks.l * (blocks.l + 1) - s * (s + 1)
+    two_ls = two_ls * blocks.active
+    return two_ls[:, :, None] * np.eye(two_ls.shape[1])
 
 
 def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
     r"""Geometry of the first-order rotational coupling of multipole ``lam``.
 
-    A rigid axial rotor deformed as ``R(θ') = R (1 + β Y_{λ0}(θ'))`` in its
-    body frame has, to first order in β, the potential
-    ``U(r) - β R U'(r) Y_λ(r̂)·Q_λ``, where ``Q_λ`` rotates between the
+    A rigid axial rotor deformed as :math:`R(\theta') = R\,(1 + \beta Y_{\lambda 0}(\theta'))` in its
+    body frame has, to first order in :math:`\beta`, the potential
+    :math:`U(r) - \beta R U'(r)\, Y_\lambda(\hat r) \cdot Q_\lambda`, where :math:`Q_\lambda` rotates between the
     states of a K = 0 band. Its matrix element between channels
     ``((l s)j, I) J`` and ``((l' s)j', I') J`` is (Edmonds, Eqs. 7.1.6-7.1.8)
 
     .. math::
-        i^{l'-l} (-1)^{j'+I+J} \begin{Bmatrix} j & I & J \\ I' & j' & λ \end{Bmatrix}
-        \langle (ls)j \| Y_λ \| (l's)j' \rangle \langle I \| Q_λ \| I' \rangle,
+        i^{l'-l} (-1)^{j'+I+J} \begin{Bmatrix} j & I & J \\ I' & j' & \lambda \end{Bmatrix}
+        \langle (ls)j \| Y_\lambda \| (l's)j' \rangle \langle I \| Q_\lambda \| I' \rangle,
 
-    with :math:`\langle (ls)j\|Y_λ\|(l's)j'\rangle = (-1)^{l+s+j'+λ}
-    \hat j \hat j' \{l\,j\,s;\, j'\,l'\,λ\} \langle l\|Y_λ\|l'\rangle`,
-    :math:`\langle l\|Y_λ\|l'\rangle = (-1)^l \hat l \hat λ \hat l'
-    (l\,λ\,l';0\,0\,0)/\sqrt{4π}` and
-    :math:`\langle I\|Q_λ\|I'\rangle = (-1)^I \hat I \hat I' (I\,λ\,I';0\,0\,0)`
+    with :math:`\langle (ls)j\|Y_\lambda\|(l's)j'\rangle = (-1)^{l+s+j'+\lambda}
+    \hat j \hat j' \{l\,j\,s;\, j'\,l'\,\lambda\} \langle l\|Y_\lambda\|l'\rangle`,
+    :math:`\langle l\|Y_\lambda\|l'\rangle = (-1)^l \hat l \hat \lambda \hat l'
+    (l\,\lambda\,l';0\,0\,0)/\sqrt{4\pi}` and
+    :math:`\langle I\|Q_\lambda\|I'\rangle = (-1)^I \hat I \hat I' (I\,\lambda\,I';0\,0\,0)`
     (:math:`\hat x = \sqrt{2x+1}`). The factor :math:`i^{l'-l}` makes the
     matrix real and symmetric. For a spin-0 projectile this is the coupling
     of Descouvemont, Comput. Phys. Commun. 200 (2016) 199, Examples 3 and 4.
@@ -160,7 +152,7 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
 
     Returns:
         The coupling matrix of each block, ``(NB, nch, nch)``; multiply by
-        the form factor ``-β R U'(r)``.
+        the form factor :math:`-\beta R U'(r)`.
 
     Raises:
         NotImplementedError: For odd ``lam``.
@@ -170,30 +162,30 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
             f"rotor couplings are implemented for even multipoles only, got "
             f"lam = {lam}: odd multipoles need the imaginary phase i^(l'-l)"
         )
-    I = np.array([lv.I for lv in levels])  # noqa: E741
-    s = np.array([lv.s for lv in levels])
-    NB, nch = blocks.l.shape
-    C = np.zeros((NB, nch, nch))
-    d = lambda x: round(2 * x)  # noqa: E731
-    hat = lambda x: np.sqrt(2 * x + 1)  # noqa: E731
-    for b, c, cp in np.argwhere(blocks.active[:, :, None] & blocks.active[:, None, :]):
-        a, ap = blocks.level[b, c], blocks.level[b, cp]
-        l, j, lp, jp = blocks.l[b, c], blocks.j[b, c], blocks.l[b, cp], blocks.j[b, cp]
-        Ia, Ib, sa, J = I[a], I[ap], s[a], blocks.J[b]
-        if s[ap] != sa or (lp - l) % 2:
+    spins_I = np.array([level.I for level in levels])
+    spins_s = np.array([level.s for level in levels])
+    coupling = np.zeros(blocks.l.shape + blocks.l.shape[-1:])
+    pairs = np.argwhere(blocks.active[:, :, None] & blocks.active[:, None, :])
+    for block, row, col in pairs:
+        alpha, alpha_p = blocks.level[block, row], blocks.level[block, col]
+        l, j = blocks.l[block, row], blocks.j[block, row]
+        lp, jp = blocks.l[block, col], blocks.j[block, col]
+        I, Ip, s, J = spins_I[alpha], spins_I[alpha_p], spins_s[alpha], blocks.J[block]
+        if spins_s[alpha_p] != s or (lp - l) % 2:
             continue
         geometry = (
-            _wigner("6j", d(j), d(Ia), d(J), d(Ib), d(jp), d(lam))
-            * _wigner("6j", d(l), d(j), d(sa), d(jp), d(lp), d(lam))
-            * _wigner("3j", d(l), d(lam), d(lp), 0, 0, 0)
-            * _wigner("3j", d(Ia), d(lam), d(Ib), 0, 0, 0)
+            wigner_6j(j, I, J, Ip, jp, lam)
+            * wigner_6j(l, j, s, jp, lp, lam)
+            * wigner_3j(l, lam, lp, 0, 0, 0)
+            * wigner_3j(I, lam, Ip, 0, 0, 0)
         )
         if geometry == 0:
             continue
-        phase = (-1) ** round((lp - l) / 2 + jp + Ia + J + l + sa + jp + lam + l + Ia)
-        norm = hat(j) * hat(jp) * hat(l) * hat(lam) * hat(lp) * hat(Ia) * hat(Ib)
-        C[b, c, cp] = phase * norm * geometry / np.sqrt(4 * np.pi)
-    return C
+        # i^(l'-l) (-1)^(j'+I+J) (-1)^(l+s+j'+λ) (-1)^l (-1)^I
+        phase = (-1) ** round((lp - l) / 2 + jp + I + J + l + s + jp + lam + l + I)
+        norm = hat(j) * hat(jp) * hat(l) * hat(lam) * hat(lp) * hat(I) * hat(Ip)
+        coupling[block, row, col] = phase * norm * geometry / np.sqrt(4 * np.pi)
+    return coupling
 
 
 def asymptotics(blocks: Blocks, k2, eta, a: float):
@@ -214,34 +206,45 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
     """
     NE, nlev = k2.shape
     NB, nch = blocks.l.shape
+    # closed and inactive slots keep H = 0: rmatrix.solve masks them itself
     H = np.zeros((NE, NB, 4, nch), complex)
-    H[:, :, :2] = 1
     Bc = np.zeros((NE, NB, nch))
     is_open = (k2[:, blocks.level] > 0) & blocks.active
     for alpha in range(nlev):
-        bs, cs = np.nonzero(blocks.active & (blocks.level == alpha))
-        if bs.size == 0:
+        block_idx, slot_idx = np.nonzero(blocks.active & (blocks.level == alpha))
+        if block_idx.size == 0:
             continue
-        ls = blocks.l[bs, cs]
-        for e in range(NE):
-            k = np.sqrt(abs(k2[e, alpha]))
-            if k2[e, alpha] > 0:
+        l_values = blocks.l[block_idx, slot_idx]
+        for energy in range(NE):
+            k = np.sqrt(abs(k2[energy, alpha]))
+            eta_e = eta[energy, alpha]
+            if k2[energy, alpha] > 0:
                 problem = (
-                    f"level {alpha} at energy index {e} (Sommerfeld parameter "
-                    f"{eta[e, alpha]:.3g}) is too close to its threshold for Coulomb "
-                    "functions at the channel radius"
+                    f"level {alpha} at energy index {energy} (Sommerfeld parameter "
+                    f"{eta_e:.3g}, k a = {k * a:.3g}, lmax = {l_values.max()})"
                 )
-                if eta[e, alpha] > 250:
-                    raise ValueError(problem)
-                table = np.array(
-                    coulomb_hankel_table(k * a, eta[e, alpha], ls.max())[:]
-                )
+                if eta_e > 250:
+                    raise ValueError(
+                        f"{problem} is too close to its threshold for Coulomb "
+                        "functions at the channel radius"
+                    )
+                table = np.array(coulomb_hankel_table(k * a, eta_e, l_values.max())[:])
                 if not np.all(np.isfinite(table)):
-                    raise ValueError(problem)
-                H[e, bs, :, cs] = table[:, ls].T
+                    raise ValueError(
+                        f"{problem}: the Coulomb functions overflow at the channel "
+                        "radius. Either the level is too close to threshold, or "
+                        "lmax is far above k a (the irregular G_l grows like "
+                        "(2l)!/(k a)^l); lower lmax towards k a + a few"
+                    )
+                H[energy, block_idx, :, slot_idx] = table[:, l_values].T
             else:
-                Bc[e, bs, cs] = [
-                    whittaker_log_derivative(int(l), eta[e, alpha], 2 * k * a)
-                    for l in ls
-                ]
+                # one Whittaker log-derivative per distinct l
+                distinct, where = np.unique(l_values, return_inverse=True)
+                log_derivative = np.array(
+                    [
+                        whittaker_log_derivative(int(l), eta_e, 2 * k * a)
+                        for l in distinct
+                    ]
+                )
+                Bc[energy, block_idx, slot_idx] = log_derivative[where]
     return H, Bc, is_open

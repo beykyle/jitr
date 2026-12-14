@@ -22,8 +22,8 @@ boundary conditions, no complex conjugation),
 the first-order term of the coupled-channels ``S_np`` (from the outgoing
 Green's function of the neutron channel). Both methods then share the
 amplitudes of :mod:`jitr.xs.amplitudes` (entrance proton, exit neutron),
-giving ``dσ/dΩ = (1/2) Σ |f_m'm|^2``, ``A_y``, ``Q`` and the integrated cross
-section ``(π/k_p^2) Σ_b (2j+1)/2 |S_np|^2``. When :math:`U_1` is not given, each of
+giving :math:`d\sigma/d\Omega = \tfrac12 \sum |f_{m'm}|^2`, ``A_y``, ``Q`` and the
+integrated cross section :math:`(\pi/k_p^2) \sum_b \tfrac{2j+1}{2} |S_{np}|^2`. When :math:`U_1` is not given, each of
 its terms defaults to ``-(U_n - U_p) sqrt(N-Z) / (N - Z - 1)`` (see
 :func:`isovector_factor`, which also covers ``N - Z = 1`` targets).
 """
@@ -52,7 +52,7 @@ class QuasielasticPnXS(amplitudes.XS):
     """(p,n) observables: the fields of :class:`~jitr.xs.amplitudes.XS`
     (``dsdo`` in mb/sr, the proton analyzing powers ``T``, the integrated
     (p,n) cross section ``sigma`` in mb and the amplitudes ``f``), with the
-    polarization ``Ay`` and ``Q`` of shape ``(NE, Nθ)``. A jax pytree."""
+    polarization ``Ay`` and ``Q`` of shape ``(NE, Ntheta)``. A jax pytree."""
 
     Ay: jax.Array
     Q: jax.Array
@@ -106,7 +106,10 @@ class Workspace:
     Args:
         reaction: The (p,n) reaction (target, projectile, product, residual).
         kinematics_entrance: Proton-channel kinematics (scalar or arrays).
-        kinematics_exit: Neutron-channel kinematics, same shape.
+        kinematics_exit: Neutron-channel kinematics, same shape. Its energy
+            is the caller's: it must already include the Q-value of the
+            transition to the isobaric analog state (Coulomb displacement
+            energy minus the neutron-proton mass difference).
         channel_radius_fm: Channel radius in fm, shared by both channels.
         lmax: Maximum orbital angular momentum.
         nbasis: Number of Lagrange mesh points.
@@ -181,7 +184,7 @@ class Workspace:
         return self.p.r
 
     def transition(self, Up: Potential, Un: Potential, U1: Potential | None = None):
-        """The Lane coupling ``U1``: given terms as is, missing ones from the
+        r"""The Lane coupling ``U1``: given terms as is, missing ones from the
         isovector difference of the neutron and proton potentials,
         ``-(U_n - U_p) sqrt(N-Z) / (N - Z - 1)`` (:func:`isovector_factor`;
         for ``N - Z = 1`` targets every term of ``U1`` must be given).
@@ -190,11 +193,11 @@ class Workspace:
         its own channel energy (``E_n`` and ``E_p``). For a term with a strong
         energy dependence, the difference then holds ``U(E_n) - U(E_p)`` as
         well as the isovector part. JLMB spin-orbit is one example: there the
-        difference is dominated by ``λ_so(E_n) - λ_so(E_p)``. For such terms,
+        difference is dominated by :math:`\lambda_{so}(E_n) - \lambda_{so}(E_p)`. For such terms,
         evaluate the isovector part at a common energy, such as
-        ``Ē = (E_p + E_n) / 2``, and pass it explicitly::
+        ``E_bar = (E_p + E_n) / 2``, and pass it explicitly::
 
-            U1 = Potential(spin_orbit=(U_so_n(Ē) - U_so_p(Ē)) * -factor)
+            U1 = Potential(spin_orbit=(U_so_n(E_bar) - U_so_p(E_bar)) * -factor)
             ws.cc(Up, Un, U1)  # U1.central still defaults
 
         with ``factor = isovector_factor(reaction)``. Any term of ``U1`` that
@@ -249,8 +252,8 @@ class Workspace:
         return self.lane.smatrix(local, nonlocal_)
 
     def tmatrix(self, Up: Potential, Un: Potential, U1: Potential | None = None):
-        """DWBA ``(T, Sp, Sn)``, each ``(NE, NB)``: the transition amplitude
-        ``∫ u_p U1 u_n dr`` (MeV fm) and the elastic S of each particle."""
+        r"""DWBA ``(T, Sp, Sn)``, each ``(NE, NB)``: the transition amplitude
+        :math:`\int u_p U_1 u_n\,dr` (MeV fm) and the elastic S of each particle."""
         U1 = self.transition(Up, Un, U1)
         one = np.ones((1, 1))
         Sp, up, _ = self.p.wavefunctions(

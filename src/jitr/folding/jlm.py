@@ -135,7 +135,7 @@ TALYS_F_N_IM = np.array(
 
 @dataclass(frozen=True)
 class JLMParameterization:
-    """Bundled coefficient and low-energy choices for JLM/JLMB helpers.
+    r"""Bundled coefficient and low-energy choices for JLM/JLMB helpers.
 
     Attributes:
         name: Human-readable identifier.
@@ -149,7 +149,7 @@ class JLMParameterization:
         low_energy_E_F_coeffs: Density coefficients for the low-energy branch.
         E_F_blend_energy: Logistic blend center in MeV.
         E_F_blend_width: Logistic blend width in MeV.
-        D_damping: Imaginary isoscalar damping parameter in MeV².
+        D_damping: Imaginary isoscalar damping parameter in :math:`\mathrm{MeV}^2`.
         F_damping: Imaginary isovector damping parameter in MeV.
         local_jlm_real_mode: Real-part Coulomb treatment for
             :func:`potential_JLM`.
@@ -223,8 +223,8 @@ def resolve_parameterization(
 
     - ``"jlm1977"`` (alias ``"original"``): Jeukenne, Lejeune and Mahaux,
       Phys. Rev. C 16, 80 (1977). Note that below 10 MeV this bundle keeps
-      the high-energy Fermi energy and ``D = 600 MeV²``, where the original
-      work switched to Lejeune's low-energy fit (``D = 100 MeV²``).
+      the high-energy Fermi energy and ``D = 600 MeV^2``, where the original
+      work switched to Lejeune's low-energy fit (``D = 100 MeV^2``).
     - ``"bauge1998"`` (aliases ``"jlmb1998"``, ``"talys"``): the refitted
       imaginary kernels and smooth Fermi energy of Bauge, Delaroche and
       Girod, Phys. Rev. C 58, 1118 (1998), as implemented in TALYS. This is
@@ -282,10 +282,10 @@ def fermi_energy_MeV(
     blend_energy: float = EPS_F_BLEND_ENERGY,
     blend_width: float = EPS_F_BLEND_WIDTH,
 ) -> PolynomialValue:
-    """Return the local Fermi energy in MeV.
+    r"""Return the local Fermi energy in MeV.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         coeffs: Polynomial coefficients for the high-energy JLM Fermi-energy fit.
         projectile_energy_MeV: Incident energy used for the low-energy branch
             blend. If omitted, only the high-energy branch is evaluated.
@@ -322,10 +322,10 @@ def V0(
     E_MeV: ScalarOrArray,
     coeffs: FloatArray = A_V0,
 ) -> PolynomialValue:
-    """Return the real isoscalar JLM self-energy component.
+    r"""Return the real isoscalar JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs: Polynomial coefficients for the fit.
 
@@ -344,14 +344,14 @@ def W0(
     damping: float = D_DAMPING,
     damping_eps: float = DAMPING_EPS,
 ) -> PolynomialValue:
-    """Return the imaginary isoscalar JLM self-energy component.
+    r"""Return the imaginary isoscalar JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         E_F: Local Fermi energy in MeV.
         coeffs: Polynomial coefficients for the fit.
-        damping: Imaginary-part damping parameter in MeV².
+        damping: Imaginary-part damping parameter in :math:`\mathrm{MeV}^2`.
         damping_eps: Minimum energy denominator scale in MeV.
 
     Returns:
@@ -371,15 +371,15 @@ def m_tilde_over_m(
     E_MeV: ScalarOrArray,
     coeffs: FloatArray = C_KMASS,
 ) -> PolynomialValue:
-    """Return the JLM momentum-dependent mass ratio.
+    r"""Return the JLM momentum-dependent mass ratio.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs: Polynomial coefficients for the fit.
 
     Returns:
-        Values of ``m̃ / m``.
+        Values of :math:`\tilde m / m`.
     """
 
     return 1.0 - poly.poly2d(rho_fm3, E_MeV, coeffs, start_i=1, start_j=0)
@@ -390,10 +390,10 @@ def eff_mass(
     E_MeV: ScalarOrArray,
     coeffs: FloatArray = A_V0,
 ) -> PolynomialValue:
-    """Return the JLM effective-mass ratio.
+    r"""Return the JLM effective-mass ratio.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs: Polynomial coefficients for the real isoscalar fit.
 
@@ -411,16 +411,17 @@ def E_mass(
     coeffs_A: FloatArray = A_V0,
     coeffs_C: FloatArray = C_KMASS,
 ) -> PolynomialValue:
-    """Return the JLM energy-dependent mass ratio.
+    r"""Return the JLM energy-dependent mass ratio.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs_A: Coefficients for the real isoscalar fit.
         coeffs_C: Coefficients for the momentum-dependent mass fit.
 
     Returns:
-        Values of ``m̄ / m`` obtained from ``m* / m = (m̃ / m) (m̄ / m)``.
+        Values of :math:`\bar m / m` obtained from
+        :math:`m^* / m = (\tilde m / m) (\bar m / m)`.
     """
 
     return eff_mass(rho_fm3, E_MeV, coeffs=coeffs_A) / m_tilde_over_m(
@@ -435,10 +436,10 @@ def V1(
     coeffs_B: FloatArray = B_N_RE,
     coeffs_C: FloatArray = C_KMASS,
 ) -> PolynomialValue:
-    """Return the real isovector JLM self-energy component.
+    r"""Return the real isovector JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         E_F: Local Fermi energy in MeV. Retained for API symmetry with
             :func:`W1`; the analytic form does not depend on it.
@@ -463,10 +464,10 @@ def W1(
     damping: float = F_DAMPING,
     damping_eps: float = DAMPING_EPS,
 ) -> PolynomialValue:
-    """Return the imaginary isovector JLM self-energy component.
+    r"""Return the imaginary isovector JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         E_F: Local Fermi energy in MeV.
         coeffs_F: Polynomial coefficients for the imaginary isovector fit.
@@ -500,10 +501,10 @@ def Delta_C(
     coeffs_A: FloatArray = A_V0,
     linear: bool = True,
 ) -> PolynomialValue:
-    """Return the real Coulomb correction for protons.
+    r"""Return the real Coulomb correction for protons.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         V_C_MeV: Coulomb potential in MeV.
         coeffs_A: Polynomial coefficients for the real isoscalar fit.
@@ -538,7 +539,7 @@ def potential_JLM(
     coeffs_E_F: FloatArray | None = None,
     r_out: FloatArray | None = None,
 ) -> tuple[FloatArray, FloatArray]:
-    """Evaluate the local-density JLM optical potential.
+    r"""Evaluate the local-density JLM optical potential.
 
     Args:
         rgrid: Radial grid associated with ``rho_grid``
@@ -560,7 +561,7 @@ def potential_JLM(
         coeffs_B: Real isovector coefficient table.
         coeffs_C: Momentum-dependent mass coefficient table.
         coeffs_D: Imaginary isoscalar coefficient table.
-        D_damping: Imaginary isoscalar damping parameter in MeV².
+        D_damping: Imaginary isoscalar damping parameter in :math:`\mathrm{MeV}^2`.
         coeffs_F: Imaginary isovector coefficient table.
         F_damping: Imaginary isovector damping parameter in MeV.
         coeffs_E_F: Fermi-energy coefficient vector.
@@ -690,13 +691,14 @@ def lambda_v0(E_MeV: ScalarOrArray) -> PolynomialValue:
 
 
 def lambda_w0(E_MeV: ScalarOrArray, mode: int = 0) -> PolynomialValue:
-    """Return the JLMB imaginary-isoscalar normalization factor.
+    r"""Return the JLMB imaginary-isoscalar normalization factor.
 
     Args:
         E_MeV: Projectile energy in MeV.
-        mode: TALYS ``jlmmode`` selector (0–3). Mode 3 doubles the result
+        mode: TALYS ``jlmmode`` selector (0-3). Mode 3 doubles the result
             relative to mode 2 to improve low-energy (E < 1 MeV) accuracy.
-            Modes 0, 1, 2 do not affect λW; see :func:`lambda_w1` for those.
+            Modes 0, 1, 2 do not affect :math:`\lambda_W`; see :func:`lambda_w1`
+            for those.
 
     Returns:
         Imaginary isoscalar normalization values.
@@ -727,7 +729,7 @@ def lambda_v1(E_MeV: ScalarOrArray) -> PolynomialValue:
 
 
 def lambda_w1(E_MeV: ScalarOrArray, mode: int = 0) -> PolynomialValue:
-    """Return the JLMB imaginary-isovector normalization factor.
+    r"""Return the JLMB imaginary-isovector normalization factor.
 
     The ``mode`` parameter selects the TALYS ``jlmmode`` prescription for the
     ``alam`` amplitude in the sigmoid correction to the 1.1 base value.
@@ -741,7 +743,8 @@ def lambda_w1(E_MeV: ScalarOrArray, mode: int = 0) -> PolynomialValue:
             - ``0`` (default): ``alam = 0.44`` (Eq. 11.47 standard)
             - ``1``: ``alam = 1.10 * exp(-0.4 * E**0.25)``
             - ``2``: ``alam = 1.375 * exp(-0.2 * sqrt(E))``
-            - ``3``: same ``alam`` as mode 2 (λW doubled via :func:`lambda_w0`)
+            - ``3``: same ``alam`` as mode 2 (:math:`\lambda_W` doubled via
+              :func:`lambda_w0`)
 
     Returns:
         Imaginary isovector normalization values.
@@ -799,20 +802,22 @@ def spin_orbit_jlmb(
     projectile: Projectile,
     r_out: FloatArray | None = None,
 ) -> FloatArray:
-    """Return the JLMB spin-orbit form factor F(r) = (1/r) dρ_SO/dr.
+    r"""Return the JLMB spin-orbit form factor
+    :math:`F(r) = \frac{1}{r} \frac{d\rho_{SO}}{dr}`.
 
     Uses the Scheerbaum prescription (Nucl. Phys. A257, 77, 1976; Bauge et
     al. 1998, Eq. 30): the effective spin-orbit density weights the nucleons
     unlike the projectile twice as much as the like nucleons:
 
-    - neutron projectile: ``ρ_SO = (2ρ_p + ρ_n) / 3``
-    - proton  projectile: ``ρ_SO = (2ρ_n + ρ_p) / 3``
+    - neutron projectile: :math:`\rho_{SO} = (2\rho_p + \rho_n) / 3`
+    - proton  projectile: :math:`\rho_{SO} = (2\rho_n + \rho_p) / 3`
 
-    The derivative dρ_SO/dr is evaluated via :class:`~scipy.interpolate.CubicSpline`
-    fitted to the density values at ``r_q``.
+    The derivative :math:`d\rho_{SO}/dr` is evaluated via
+    :class:`~scipy.interpolate.CubicSpline` fitted to the density values at ``r_q``.
 
     The form is ready for :class:`jitr.xs.coupled.Potential`, whose
-    spin-orbit term multiplies ``l·σ = 2 l·s``:
+    spin-orbit term multiplies
+    :math:`\mathbf{l} \cdot \boldsymbol{\sigma} = 2\, \mathbf{l} \cdot \mathbf{s}`:
 
     .. code-block:: python
 
@@ -820,23 +825,24 @@ def spin_orbit_jlmb(
         Potential(..., spin_orbit=(lambda_vso(E) + 1j * lambda_wso(E)) * F)
 
     F is negative at the nuclear surface, the same sign as the Thomas term
-    ``V_so λ_π² (1/r) df/dr`` of Koning-Delaroche type potentials, so the
-    analyzing powers have the same sign. ECIS (as driven by TALYS) instead
-    stores ``-½ F``: its potentials carry the opposite sign and its spin-orbit
-    term multiplies ``l·s``. With that convention this function reproduces the
-    TALYS (ECIS) JLMB elastic cross sections and analyzing powers for n and
-    p + ¹²⁰Sn at 10 MeV.
+    :math:`V_{so} \lambda_\pi^2 \frac{1}{r} \frac{df}{dr}` of Koning-Delaroche type
+    potentials, so the analyzing powers have the same sign. ECIS (as driven by
+    TALYS) instead stores :math:`-\tfrac12 F`: its potentials carry the opposite
+    sign and its spin-orbit term multiplies :math:`\mathbf{l} \cdot \mathbf{s}`.
+    With that convention this function reproduces the TALYS (ECIS) JLMB elastic
+    cross sections and analyzing powers for n and p + :math:`^{120}\mathrm{Sn}`
+    at 10 MeV.
 
     Args:
         r_q: Radial grid in fm on which ``rho_n_q`` and ``rho_p_q`` are
             sampled (e.g. ``ILDAFolder.r_q``).
-        rho_n_q: Neutron density on ``r_q``, in fm⁻³.
-        rho_p_q: Proton density on ``r_q``, in fm⁻³.
+        rho_n_q: Neutron density on ``r_q``, in :math:`\mathrm{fm}^{-3}`.
+        rho_p_q: Proton density on ``r_q``, in :math:`\mathrm{fm}^{-3}`.
         projectile: ``(1, 0)`` for neutrons, ``(1, 1)`` for protons.
         r_out: Output radial grid in fm.  Defaults to ``r_q``.
 
     Returns:
-        Form factor F(r) sampled on ``r_out``, in fm⁻⁴.
+        Form factor :math:`F(r)` sampled on ``r_out``, in :math:`\mathrm{fm}^{-4}`.
     """
     rho_n_arr = np.asarray(rho_n_q, dtype=float)
     rho_p_arr = np.asarray(rho_p_q, dtype=float)
@@ -865,15 +871,17 @@ def isovector_spin_orbit_jlmb(
     r_out: FloatArray | None = None,
 ) -> FloatArray:
     r"""Return the isovector part of the Scheerbaum spin-orbit form factor,
-    ``F_1 = (F_n - F_p)/2 = (1/r) d/dr [(ρ_p - ρ_n)/6]``, with ``F_n`` and
+    :math:`F_1 = (F_n - F_p)/2 = \frac{1}{r} \frac{d}{dr} [(\rho_p - \rho_n)/6]`,
+    with ``F_n`` and
     ``F_p`` from :func:`spin_orbit_jlmb`.
 
-    The neutron and proton forms are ``F_0 ± F_1``, so the (p,n) spin-orbit
+    The neutron and proton forms are :math:`F_0 \pm F_1`, so the (p,n) spin-orbit
     coupling to the isobaric analog state, in the convention of
     :mod:`jitr.xs.quasielastic_pn`, is
 
     .. math::
-        U_1^{so} = -\frac{2\,(λ_{vso}(E) + i λ_{wso}(E))\, F_1}{\sqrt{N - Z}},
+        U_1^{so} = -\frac{2\,(\lambda_{vso}(E) + i \lambda_{wso}(E))\, F_1}
+                         {\sqrt{N - Z}},
 
     with ``F_1`` from the target densities.
 
@@ -881,7 +889,7 @@ def isovector_spin_orbit_jlmb(
         r_q, rho_n_q, rho_p_q, r_out: As in :func:`spin_orbit_jlmb`.
 
     Returns:
-        Form factor ``F_1`` sampled on ``r_out``, in fm⁻⁴.
+        Form factor ``F_1`` sampled on ``r_out``, in :math:`\mathrm{fm}^{-4}`.
     """
     neutron = spin_orbit_jlmb(r_q, rho_n_q, rho_p_q, (1, 0), r_out=r_out)
     proton = spin_orbit_jlmb(r_q, rho_n_q, rho_p_q, (1, 1), r_out=r_out)
@@ -980,7 +988,7 @@ def potential_JLMB(
     t_i: float = 1.35,
     r_out: FloatArray | None = None,
 ) -> tuple[FloatArray, FloatArray]:
-    """Evaluate the finite-range JLMB optical potential.
+    r"""Evaluate the finite-range JLMB optical potential.
 
     Args:
         folder: :class:`~jitr.folding.folding.ILDAFolder` providing the folding grid.
@@ -1006,7 +1014,7 @@ def potential_JLMB(
         coeffs_D: Imaginary isoscalar coefficient table.
         coeffs_F: Imaginary isovector coefficient table.
         coeffs_E_F: Fermi-energy coefficient vector.
-        D_damping: Imaginary isoscalar damping parameter in MeV².
+        D_damping: Imaginary isoscalar damping parameter in :math:`\mathrm{MeV}^2`.
         F_damping: Imaginary isovector damping parameter in MeV.
         lambda_V: Real isoscalar normalization.
         lambda_W: Imaginary isoscalar normalization.
@@ -1078,13 +1086,13 @@ def isovector_JLMB(
     r"""Evaluate the folded isovector part of the JLMB potential.
 
     In JLMB the isovector part of the nuclear-matter potential is the term
-    in the local asymmetry ``α = (ρ_n - ρ_p)/ρ``, entering the neutron
+    in the local asymmetry :math:`\alpha = (\rho_n - \rho_p)/\rho`, entering the neutron
     potential with ``+`` and the proton potential with ``-``. This function
     folds it alone:
 
     .. math::
-        F(r) = g \ast \left[λ_V λ_{V_1}\, α V_1
-               + i\, λ_W λ_{W_1}\, (\tilde m/m)\, α W_1\right],
+        F(r) = g \ast \left[\lambda_V \lambda_{V_1}\, \alpha V_1
+               + i\, \lambda_W \lambda_{W_1}\, (\tilde m/m)\, \alpha W_1\right],
 
     so that at a common effective energy ``U_n = U_0 + F`` and
     ``U_p = U_0 - F``. This is the Lane potential of the target: in the
@@ -1175,15 +1183,16 @@ def pn_transition_bauge2001(
     and Girod, Phys. Rev. C 63, 024607 (2001), Eq. (7):
 
     .. math::
-        U_{QE}(r) = 2 \sqrt{\frac{α(r)}{A}}
-            \left[λ_V λ_{V_1} V_1(r) + i\, λ_W λ_{W_1} W_1(r)\right],
+        U_{QE}(r) = 2 \sqrt{\frac{\alpha(r)}{A}}
+            \left[\lambda_V \lambda_{V_1} V_1(r)
+                  + i\, \lambda_W \lambda_{W_1} W_1(r)\right],
 
     where :math:`V_1(r)` and :math:`W_1(r)` are the folded nuclear-matter
     isovector strengths, with no asymmetry inside the fold. The asymmetry
     multiplies after folding. With ``asymmetry="local"`` it is
-    ``α(r) = (ρ_n - ρ_p)/ρ`` at ``r``, replaced by ``(N - Z)/A`` wherever
-    ``ρ_p ≥ ρ_n``, as in the paper; with ``"average"`` it is ``(N - Z)/A``
-    everywhere.
+    :math:`\alpha(r) = (\rho_n - \rho_p)/\rho` at ``r``, replaced by ``(N - Z)/A``
+    wherever :math:`\rho_p \ge \rho_n`, as in the paper; with ``"average"`` it is
+    ``(N - Z)/A`` everywhere.
 
     The energy of the nuclear-matter terms follows ``energy_prescription``:
 
@@ -1198,9 +1207,9 @@ def pn_transition_bauge2001(
     The normalizations ``lambda_*`` are evaluated by the caller, at ``E``.
 
     In Bauge, Delaroche and Girod, Phys. Rev. C 58, 1118 (1998), Eq. (8),
-    the isovector imaginary strength is ``W_1 = (m/m̄) Im N`` and the k-mass
-    factor ``m̃/m`` scales the imaginary part of the elastic potential
-    afterwards. ``k_mass=True`` applies it to ``W_1`` here too, as
+    the isovector imaginary strength is :math:`W_1 = (m/\bar m)\, \mathrm{Im}\, N`
+    and the k-mass factor :math:`\tilde m/m` scales the imaginary part of the
+    elastic potential afterwards. ``k_mass=True`` applies it to ``W_1`` here too, as
     :func:`potential_JLMB` does for elastic scattering; ``k_mass=False``
     leaves ``W_1`` as defined in Eq. (8).
 
@@ -1220,7 +1229,7 @@ def pn_transition_bauge2001(
         energy_prescription: ``"paper"`` or ``"local_midpoint"``.
         V_C: Proton Coulomb potential sampled on ``folder.r_q``, required for
             ``energy_prescription="local_midpoint"``.
-        k_mass: Whether ``W_1`` carries the k-mass factor ``m̃/m``.
+        k_mass: Whether ``W_1`` carries the k-mass factor :math:`\tilde m/m`.
         parameterization: As in :func:`potential_JLMB`, as are ``coeffs_A``,
             ``coeffs_B``, ``coeffs_C``, ``coeffs_D``, ``coeffs_F``,
             ``coeffs_E_F``, ``D_damping``, ``F_damping``, ``lambda_V``,

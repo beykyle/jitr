@@ -12,7 +12,8 @@ from .._types import ComplexArray, FloatArray
 
 
 class CoulombHankelTable(NamedTuple):
-    """Coulomb-Hankel functions ``H± = G ± iF`` and derivatives for ``l = 0..lmax``."""
+    r"""Coulomb-Hankel functions :math:`H^\pm = G \pm iF` and derivatives for
+    ``l = 0..lmax``."""
 
     Hp: ComplexArray
     Hm: ComplexArray

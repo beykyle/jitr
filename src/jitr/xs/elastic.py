@@ -3,16 +3,17 @@ r"""Elastic scattering of a projectile of any spin on a spin-0 target.
 The S-matrix of each J^pi block comes from :class:`jitr.xs.coupled.Workspace`
 and the observables from :mod:`jitr.xs.amplitudes` (Thompson, Eqs. 38-41):
 the differential cross section, the spherical tensor analyzing powers
-``T_kq`` and, for spin 1/2, the analyzing power ``A_y = \sqrt 2\, iT_{11}`` and
+``T_kq`` and, for spin 1/2, the analyzing power :math:`A_y = \sqrt 2\, iT_{11}` and
 the spin-rotation function ``Q``. With block weights ``(2J+1)/(2s+1)``,
 
 .. math::
-    σ_R = \frac{π}{k^2} \sum_c \frac{2J+1}{2s+1} \Big(1 - \sum_{c'} |S_{c'c}|^2\Big), \qquad
-    σ_T = \frac{2π}{k^2} \sum_c \frac{2J+1}{2s+1} (1 - \mathrm{Re}\, S_{cc}).
+    \sigma_R = \frac{\pi}{k^2} \sum_c \frac{2J+1}{2s+1} \Big(1 - \sum_{c'} |S_{c'c}|^2\Big),
+    \qquad
+    \sigma_T = \frac{2\pi}{k^2} \sum_c \frac{2J+1}{2s+1} (1 - \mathrm{Re}\, S_{cc}).
 
 Projectile spins: 1/2 for nucleons, tritons and helions, 1 for deuterons, 0
-otherwise. The spin-orbit potential multiplies ``2 l.s`` (``l.σ`` for spin
-1/2). Cross sections are in mb (``10 fm^2``).
+otherwise. The spin-orbit potential multiplies :math:`2\, \mathbf{l} \cdot \mathbf{s}`
+(:math:`\mathbf{l} \cdot \boldsymbol\sigma` for spin 1/2). Cross sections are in mb (``10 fm^2``).
 """
 
 from __future__ import annotations
@@ -37,7 +38,7 @@ SPINS = {(1, 0): 0.5, (1, 1): 0.5, (3, 1): 0.5, (3, 2): 0.5, (2, 1): 1.0}
 class ElasticXS(amplitudes.XS):
     """Elastic observables: the fields of :class:`~jitr.xs.amplitudes.XS`
     (``dsdo``, ``T``, ``sigma``, ``f``) and the elastic ones below. Angular
-    fields have shape ``(NE, Nθ)``, integrated ones ``(NE,)``. A jax pytree.
+    fields have shape ``(NE, Ntheta)``, integrated ones ``(NE,)``. A jax pytree.
 
     The analyzing powers are labeled: :meth:`Tkq` or ``iT11``, ``T20``,
     ``T21``, ``T22`` (a deuteron's vector analyzing power is ``iT11``;
@@ -60,7 +61,7 @@ class ElasticXS(amplitudes.XS):
 
     @property
     def ratio_to_rutherford(self) -> jax.Array:
-        """``dsdo / rutherford``, ``(NE, Nθ)``."""
+        """``dsdo / rutherford``, ``(NE, Ntheta)``."""
         if self.rutherford is None:
             raise ValueError("no Rutherford cross section for a neutral projectile")
         return self.dsdo / self.rutherford
@@ -218,14 +219,14 @@ class Workspace:
         return out.at[:, l, (j < l).astype(int)].set(S)
 
     def rutherford(self, angles=None):
-        """Rutherford cross section (mb/sr), ``(NE, Nθ)``, at ``angles``
+        """Rutherford cross section (mb/sr), ``(NE, Ntheta)``, at ``angles``
         (radians; default the workspace angles), or ``None`` for a neutral
         projectile or without angles. Results carry it too, at their own
         angles: ``xs.rutherford`` and ``xs.ratio_to_rutherford``."""
         return self._rutherford(self.angles if angles is None else angles)
 
     def _rutherford(self, angles, energies=slice(None)):
-        """Rutherford cross section (mb/sr), ``(NE, Nθ)``, or ``None``."""
+        """Rutherford cross section (mb/sr), ``(NE, Ntheta)``, or ``None``."""
         eta = self.eta[energies]
         if angles is None or not np.any(eta):
             return None

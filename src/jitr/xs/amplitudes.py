@@ -5,39 +5,41 @@ This follows I. J. Thompson, "Methods of Direct Reaction Theories", ch. 3.2 in
 whose coupling order ``L + J_p = J, J + J_t = J_T`` is that of
 :func:`jitr.reactions.system.jpi_blocks` (``(l, s) j`` coupled with ``I``).
 
-For an entrance level ``α0`` (projectile spin ``s``, target spin ``I``) and an
-exit level ``α`` (``s'``, ``I'``), the amplitude for spin projections
+For an entrance level :math:`\alpha_0` (projectile spin ``s``, target spin ``I``) and
+an exit level :math:`\alpha` (``s'``, ``I'``), the amplitude for spin projections
 ``(m, M) -> (m', M')`` is (Thompson Eq. 38)
 
 .. math::
-    f_{m'M':mM}(θ) = δ_{αα_0}δ_{m'm}δ_{M'M} F_c(θ) + \sum_{J^π}\sum_{c c_0}
+    f_{m'M':mM}(\theta) = \delta_{\alpha\alpha_0}\delta_{m'm}\delta_{M'M} F_c(\theta)
+        + \sum_{J^\pi}\sum_{c c_0}
         \langle L_0 0\, s\, m | j_0 m\rangle \langle j_0 m\, I M | J\, M_T\rangle
         \langle L' M_{L'}\, s' m' | j' m'_j\rangle
         \langle j' m'_j\, I' M' | J\, M_T\rangle
-        \frac{\sqrt{4π(2L_0+1)}}{k_0} e^{i(σ_{c_0} + σ_c)}
-        \frac{i}{2}(δ_{cc_0} - S_{cc_0}) Y_{L'}^{M_{L'}}(θ, 0),
+        \frac{\sqrt{4\pi(2L_0+1)}}{k_0} e^{i(\sigma_{c_0} + \sigma_c)}
+        \frac{i}{2}(\delta_{cc_0} - S_{cc_0}) Y_{L'}^{M_{L'}}(\theta, 0),
 
 with ``M_T = m + M`` and ``M_{L'} = M_T - m' - M'`` (the superscript of ``Y``
 must agree with the Clebsch-Gordan coefficient beside it). Conventions:
 
 * the couplings carry ``i^{l'-l}`` (as :func:`~jitr.reactions.system.rotor`
-  does), so the radial functions are Thompson's ``f_α`` of Eq. 32 and
+  does), so the radial functions are Thompson's :math:`f_\alpha` of Eq. 32 and
   Eq. 38 applies to our S directly;
 * S is flux-normalized, so ``f`` carries ``1/k_0`` only and
-  ``dσ/dΩ = Σ|f|^2 / ((2s+1)(2I+1))`` with no velocity ratio (Thompson's
-  Eq. 41 carries it because his S is a ratio of wave amplitudes);
-* Coulomb phases appear as ``e^{i(σ_{c_0}+σ_c)}`` and the Coulomb amplitude
-  (Eq. 40) as ``F_c e^{2iσ_0}``, a common phase of every term;
+  :math:`d\sigma/d\Omega = \sum |f|^2 / ((2s+1)(2I+1))` with no velocity ratio
+  (Thompson's Eq. 41 carries it because his S is a ratio of wave amplitudes);
+* Coulomb phases appear as :math:`e^{i(\sigma_{c_0}+\sigma_c)}` and the Coulomb
+  amplitude (Eq. 40) as :math:`F_c e^{2i\sigma_0}`, a common phase of every term;
 * the spherical tensor analyzing powers are
-  ``T_kq = Tr(f τ_kq f^†) / Tr(f f^†)`` with ``f`` indexed
-  ``[final, initial]`` and τ_kq acting on the initial projectile spin with
-  ``\langle m''|τ_kq|m\rangle = \hat k \langle s m\, k q | s m''\rangle``
-  (Thompson's ``(τ_kq)_{m m''}``, so it enters the trace transposed), in the
+  :math:`T_{kq} = \mathrm{Tr}(f \tau_{kq} f^\dagger) / \mathrm{Tr}(f f^\dagger)` with
+  ``f`` indexed ``[final, initial]`` and :math:`\tau_{kq}` acting on the initial
+  projectile spin with
+  :math:`\langle m''|\tau_{kq}|m\rangle = \hat k \langle s m\, k q | s m''\rangle`
+  (Thompson's :math:`(\tau_{kq})_{m m''}`, so it enters the trace transposed), in the
   Madison convention with scattering in the ``xz`` plane; for spin 1/2,
-  ``A_y = \sqrt 2\, iT_{11}``.
+  :math:`A_y = \sqrt 2\, iT_{11}`.
 
 Only channels that are active and open enter (closed and padded slots of S are
-zero, and must not contribute a ``δ_{cc_0}``). Identical particles are not
+zero, and must not contribute a :math:`\delta_{cc_0}`). Identical particles are not
 symmetrized.
 """
 
@@ -52,28 +54,19 @@ import jax.numpy as jnp
 import numpy as np
 from scipy.special import loggamma, sph_harm_y
 
-from ..reactions.system import _wigner
-
-
-def clebsch_gordan(j1, m1, j2, m2, j, m) -> float:
-    r""":math:`\langle j_1 m_1\, j_2 m_2 | j m\rangle` from a 3j symbol."""
-    d = lambda x: round(2 * x)  # noqa: E731
-    phase = (-1) ** round(j1 - j2 + m)
-    return (
-        phase
-        * np.sqrt(2 * j + 1)
-        * _wigner("3j", d(j1), d(j2), d(j), d(m1), d(m2), d(-m))
-    )
+from ..utils.angular_momentum import clebsch_gordan
 
 
 def projections(spin) -> np.ndarray:
+    """The projections ``m = -spin, ..., spin`` in ascending order: the order
+    of the ``m`` axes of the amplitudes ``f`` and of ``tau``."""
     return np.arange(-spin, spin + 1)
 
 
 class GeometryArrays(NamedTuple):
-    """The array part of a :class:`Geometry`: channel pairs ``(block, exit
+    r"""The array part of a :class:`Geometry`: channel pairs ``(block, exit
     channel, entrance channel)``, their Clebsch-Gordan products, the
-    ``τ_kq`` matrices and the spin-average normalization."""
+    :math:`\tau_{kq}` matrices and the spin-average normalization."""
 
     pair: Any  # (3, P)
     W: Any  # (n_final, n_initial, P): Clebsch-Gordan products sqrt(2L0+1)
@@ -86,7 +79,9 @@ class Tables(NamedTuple):
 
     geometry: GeometryArrays  # as jax arrays
     Y: jax.Array  # (n_final, n_initial, L, Nθ): Y_{L'}^{M_L'}(θ, 0)
-    onehot: jax.Array  # (P, L): pair's exit l
+    # (P, L) mask, True where channel pair p's exit l equals L: sums the
+    # pairs' amplitudes into the l index of Y (a one-hot encoding of l)
+    exit_l: jax.Array
     delta: jax.Array  # (P,): δ_{c c0}
     weight: jax.Array  # (P,): (2J+1) / ((2s+1)(2I+1))
     phase: jax.Array  # (NE, P): open * sqrt(4π) e^{i(σ+σ')} (i/2) / k0
@@ -96,7 +91,7 @@ class Tables(NamedTuple):
 
 
 class AnalyzingPowers:
-    """Labeled access to the analyzing powers ``T``, ``(..., n_kq, Nθ)``, of
+    """Labeled access to the analyzing powers ``T``, ``(..., n_kq, Ntheta)``, of
     a results object: :attr:`kq` labels the rows (:func:`kq_labels` of the
     projectile spin, empty for spin 0)."""
 
@@ -112,7 +107,7 @@ class AnalyzingPowers:
         return tuple(kq_labels(two_s / 2))
 
     def Tkq(self, k: int, q: int) -> jax.Array:
-        """The complex ``T_kq``, ``(NE, Nθ)``."""
+        """The complex ``T_kq``, ``(NE, Ntheta)``."""
         if (k, q) not in self.kq:
             raise KeyError(
                 f"no T_{k}{q} for this projectile spin; available: {list(self.kq)}"
@@ -154,13 +149,14 @@ class XS(AnalyzingPowers):
     """Observables of one transition, the base of every results type.
 
     Attributes:
-        dsdo: Differential cross section in mb/sr, ``(NE, Nθ)``.
+        dsdo: Differential cross section in mb/sr, ``(NE, Ntheta)``.
         T: Analyzing powers ``T_kq`` of the entrance projectile spin,
-            ``(NE, n_kq, Nθ)``, labeled by :attr:`kq` (see
+            ``(NE, n_kq, Ntheta)``, labeled by :attr:`kq` (see
             :class:`AnalyzingPowers` for ``Tkq``, ``iT11``, ``T20``, ...).
         sigma: Integrated cross section into the exit level in mb, ``(NE,)``
             (for elastic scattering the nuclear part only).
-        f: Amplitudes ``f[e, m', m, θ]`` in fm, ``(NE, n_final, n_initial, Nθ)``.
+        f: Amplitudes ``f[e, m', m, theta]`` in fm,
+            ``(NE, n_final, n_initial, Ntheta)``.
     """
 
     dsdo: jax.Array
@@ -282,7 +278,7 @@ def transition_tables(ws, g: Geometry, angles, energies=slice(None)) -> Tables:
             norm=g.arrays.norm,
         ),
         Y=jnp.asarray(Y),
-        onehot=jnp.asarray(L[:, None] == np.arange(lmax + 1)),
+        exit_l=jnp.asarray(L[:, None] == np.arange(lmax + 1)),
         delta=jnp.asarray(pc == pc0) * elastic,
         weight=jnp.asarray((2 * b.J[pb] + 1) * g.arrays.norm),
         phase=jnp.asarray(phase),
@@ -299,7 +295,7 @@ def observables(S, t: Tables) -> XS:
     g = t.geometry
     pb, pc, pc0 = g.pair
     X = t.phase * (t.delta - S[:, pb, pc, pc0])
-    B = jnp.einsum("fip,ep,pl->efil", g.W, X, t.onehot)
+    B = jnp.einsum("fip,ep,pl->efil", g.W, X, t.exit_l)
     f = jnp.einsum("efil,filt->efit", B, t.Y) + t.coulomb
     total = jnp.sum(jnp.abs(f) ** 2, axis=(1, 2))
     traces = jnp.einsum("efat,kab,efbt->ekt", f, g.tau, jnp.conj(f))
@@ -349,12 +345,13 @@ class Transition:
 
 
 def spin_half_polarization(xs: XS):
-    """``(A_y, Q)`` for a spin-1/2 projectile on a spin-0 target.
+    r"""``(A_y, Q)`` for a spin-1/2 projectile on a spin-0 target.
 
-    With the amplitude matrix ``A + B σ·n̂`` in the scattering plane,
-    ``A = f_{++}`` and the spin-flip ``f_{-+} = iB``, so
-    ``A_y = 2 Im(A^* f_{-+}) / Σ``, ``Q = 2 Re(A^* f_{-+}) / Σ`` with
-    ``Σ = |A|^2 + |B|^2``; ``A_y = \\sqrt 2\\, iT_{11}``.
+    With the amplitude matrix :math:`A + B\, \boldsymbol\sigma \cdot \hat n` in the
+    scattering plane, :math:`A = f_{++}` and the spin-flip :math:`f_{-+} = iB`, so
+    :math:`A_y = 2\, \mathrm{Im}(A^* f_{-+}) / \Sigma`,
+    :math:`Q = 2\, \mathrm{Re}(A^* f_{-+}) / \Sigma` with
+    :math:`\Sigma = |A|^2 + |B|^2`; :math:`A_y = \sqrt 2\, iT_{11}`.
     """
     if xs.f.shape[1:3] != (2, 2):
         raise ValueError("A_y and Q need a spin-1/2 projectile on spin-0 states")
@@ -367,14 +364,14 @@ def spin_half_polarization(xs: XS):
 
 
 def integrated_cross_sections(ws, S, entrance: int = 0, energies=slice(None)):
-    """``(σ_T, σ_R)`` in mb for incidence in level ``entrance``: total (for
-    neutral projectiles) and non-elastic (absorption plus every other
-    level), from block sums with weights ``(2J+1)/((2s+1)(2I+1))``."""
+    r""":math:`(\sigma_T, \sigma_R)` in mb for incidence in level ``entrance``:
+    total (for neutral projectiles) and non-elastic (absorption plus every
+    other level), from block sums with weights ``(2J+1)/((2s+1)(2I+1))``."""
     return _integrals(S, *integral_weights(ws, entrance, energies))
 
 
 def integral_weights(ws, entrance: int = 0, energies=slice(None)):
-    """``(π w / k^2, open)`` per (energy, block, channel) of the entrance level,
+    """``(pi w / k^2, open)`` per (energy, block, channel) of the entrance level,
     ``w = (2J+1)/((2s+1)(2I+1))``."""
     b, lv = ws.blocks, ws.levels[entrance]
     is_open = ws.open[energies] & b.active & (b.level == entrance)

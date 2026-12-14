@@ -141,10 +141,16 @@ def level_kinematics(
 
     Each level at excitation energy ``Ex`` shares the entrance channel's
     reduced mass and has kinetic energy ``E - Ex``, where
-    ``E = hbar^2 k^2 / (2 mu)`` is the entrance channel's (so the level with
-    ``Ex = 0`` reproduces the entrance channel exactly, also for
-    semi-relativistic kinematics). Below threshold ``k^2 < 0`` and the
-    Sommerfeld parameter is computed with ``|k|``.
+    ``E = hbar^2 k^2 / (2 mu)`` is the entrance channel's:
+    ``k_Ex^2 = k^2 - 2 mu Ex / hbar^2``. The level with ``Ex = 0`` reproduces
+    the entrance channel exactly, whatever kinematics made it (classical,
+    semi-relativistic or relativistic). The shift by ``Ex`` is non-relativistic:
+    it neglects the change of the reduced mass with the target's excitation
+    (order ``Ex / (m c^2)``) and, for relativistic kinematics, of ``mu`` with
+    the kinetic energy. That is the usual coupled-channels approximation, good
+    while ``Ex`` is small compared with the projectile energy and masses.
+    Below threshold ``k^2 < 0`` and the Sommerfeld parameter is computed with
+    ``|k|``.
 
     Args:
         entrance: Entrance-channel kinematics, scalar or arrays over energy.
@@ -320,6 +326,12 @@ _boost_jit = jax.jit(_boost, static_argnames="relativistic")
 
 
 def _concrete(x, name: str) -> np.ndarray:
+    """``x`` as a numpy array, for the eager checks of ``check=True``.
+
+    Under :func:`jax.jit` the inputs are tracers with no values to check, so
+    this raises a ``ValueError`` saying to call outside jit (where invalid
+    entries become NaN instead) rather than jax's conversion error.
+    """
     try:
         return np.asarray(x, dtype=float)
     except (

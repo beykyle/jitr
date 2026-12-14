@@ -10,10 +10,11 @@ from .constants import HBARC
 
 
 def radial_equation(r: float, y, l: int, k: float, mu: float, potential: Callable):
-    r"""Right-hand side of ``u'' = [l(l+1)/r^2 + 2μ V(r)/(ħc)^2 - k^2] u`` as a
+    r"""Right-hand side of
+    :math:`u'' = [l(l+1)/r^2 + 2\mu V(r)/(\hbar c)^2 - k^2]\, u` as a
     first-order system ``y = (u, u')``, for integrators like
-    :func:`scipy.integrate.solve_ivp` (``k`` in fm^-1, ``μ`` in MeV, ``V``
-    in MeV)."""
+    :func:`scipy.integrate.solve_ivp` (``k`` in fm^-1, :math:`\mu` in MeV,
+    ``V`` in MeV)."""
     u, du = y
     return [du, (l * (l + 1) / r**2 + 2 * mu * potential(r) / HBARC**2 - k**2) * u]
 

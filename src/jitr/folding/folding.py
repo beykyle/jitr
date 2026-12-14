@@ -77,31 +77,36 @@ class ILDAFolder:
         return np.interp(self.r_q, np.asarray(r_grid, float), np.asarray(f_grid, float))
 
     def integrate(self, f_q: ArrayLike) -> float:
-        """Integrate a quantity sampled on the quadrature grid.
+        r"""Integrate a quantity sampled on the quadrature grid.
 
         Args:
             f_q: Function values sampled on ``self.r_q``.
 
         Returns:
-            Approximation to ``∫_0^{r_max} f(r) dr``.
+            Approximation to :math:`\int_0^{r_\mathrm{max}} f(r)\,dr`.
         """
 
         return float(np.sum(self.w_q * np.asarray(f_q, float)))
 
     def differentiate(self, f_q: ArrayLike) -> FloatArray:
-        """Differentiate a quantity sampled on the quadrature grid.
+        r"""Differentiate a quantity sampled on the quadrature grid.
 
-        Uses the Lagrange–Gauss-Legendre differentiation matrix (Baye 2015).
-        Exact for polynomials of degree ≤ ``n_quad`` − 1; requires no
+        Uses the Lagrange-Gauss-Legendre differentiation matrix (Baye 2015).
+        Exact for polynomials of degree :math:`\le` ``n_quad - 1``; requires no
         grid-uniformity assumption.
 
         The off-diagonal elements are derived from the Lagrange-Legendre
-        barycentric weights λ̃_j = √(r_j (r_max − r_j) w_j):
+        barycentric weights
+        :math:`\tilde\lambda_j = \sqrt{r_j (r_\mathrm{max} - r_j) w_j}`:
 
-            D_{ij} = (−1)^(i+j) λ̃_j / (λ̃_i (r_i − r_j))   i ≠ j
+        .. math::
 
-        The diagonal is set by the row-sum condition ∑_j D_{ij} = 0,
-        which holds because d/dr [∑_j l_j(r)] = 0 for any Lagrange basis.
+            D_{ij} = \frac{(-1)^{i+j} \tilde\lambda_j}{\tilde\lambda_i (r_i - r_j)},
+            \quad i \ne j
+
+        The diagonal is set by the row-sum condition :math:`\sum_j D_{ij} = 0`,
+        which holds because :math:`\frac{d}{dr} \sum_j l_j(r) = 0` for any
+        Lagrange basis.
 
         Args:
             f_q: Function values sampled on ``self.r_q``.
@@ -112,13 +117,13 @@ class ILDAFolder:
         return self._D @ np.asarray(f_q, dtype=float)
 
     def Z_from_density(self, rho_q: ArrayLike) -> float:
-        """Compute the particle number implied by a spherical density.
+        r"""Compute the particle number implied by a spherical density.
 
         Args:
             rho_q: Density values sampled on ``self.r_q``.
 
         Returns:
-            Value of ``4π ∫ r² ρ(r) dr``.
+            Value of :math:`4\pi \int r^2 \rho(r)\,dr`.
         """
 
         return 4.0 * np.pi * self.integrate(self.r_q**2 * np.asarray(rho_q, float))

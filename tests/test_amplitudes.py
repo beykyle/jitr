@@ -13,10 +13,10 @@ from scipy.special import spherical_jn
 
 from jitr.optical_potentials.potential_forms import thomas_safe, woods_saxon_safe
 from jitr.reactions import Level, Reaction, jpi_blocks, rotor, spin_orbit
-from jitr.reactions.system import _wigner
+from jitr.utils.angular_momentum import clebsch_gordan, wigner_6j
 from jitr.utils.constants import HBARC
 from jitr.xs import amplitudes, coupled
-from jitr.xs.amplitudes import clebsch_gordan, kq_labels
+from jitr.xs.amplitudes import kq_labels
 from jitr.xs.coupled import Potential, potential_terms
 from jitr.xs.elastic import Workspace as ElasticWorkspace
 
@@ -224,8 +224,7 @@ def test_padded_and_closed_slots_do_not_contribute():
 
 def racah(a, b, c, d, e, f):
     """Racah W(abcd; ef) = (-1)^{a+b+c+d} {a b e; d c f} (zero off triangle)."""
-    d2 = [round(2 * x) for x in (a, b, e, d, c, f)]
-    return (-1) ** round(a + b + c + d) * _wigner("6j", *d2)
+    return (-1) ** round(a + b + c + d) * wigner_6j(a, b, e, d, c, f)
 
 
 def thompson_rotor(blocks, levels, lam, b):

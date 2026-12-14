@@ -3,7 +3,7 @@ r"""Coupled-channels workspace: every J^pi block at every energy in one call.
 The channels are enumerated from a list of :class:`~jitr.reactions.Level`
 (see :func:`~jitr.reactions.system.jpi_blocks`); each J^pi block is solved
 with :func:`jitr.rmatrix.solve`, vectorized with ``jax.vmap`` over blocks and
-energies. The interaction is a sum of terms ``C ⊗ v``: a coupling matrix
+energies. The interaction is a sum of terms :math:`C \otimes v`: a coupling matrix
 ``C`` per block, shape ``(NB, nch, nch)`` (or ``(nch, nch)`` for all blocks),
 times a radial form ``v`` on the mesh, in MeV. Forms come in three layouts,
 told apart by ``ndim`` alone:
@@ -16,7 +16,7 @@ told apart by ``ndim`` alone:
 Couplings are constant geometry, host-side numpy arrays such as
 :func:`~jitr.reactions.system.rotor`, :func:`~jitr.reactions.system.spin_orbit`
 or level projectors, so they cannot carry gradients. A parameter to
-differentiate, such as a deformation ``β``, goes in the form:
+differentiate, such as a deformation :math:`\beta`, goes in the form:
 ``(rotor(blocks, levels, 2), beta * R * dU)``.
 
 Results are energy first: ``S`` has shape ``(NE, NB, nch, nch)``. Blocks
@@ -137,6 +137,11 @@ def promote(v, is_nonlocal: bool, NE: int, lmax: int, N: int):
 
 class Workspace:
     """Precomputed channels, mesh and boundary values for a set of levels.
+
+    The mesh, energies (``k2``, ``mu``, ``eta``) and channel radius are fixed
+    when the workspace is built: the boundary values are computed host-side
+    with numpy, so results are differentiable in the potential (and
+    couplings) but not in the energy or the channel radius.
 
     Args:
         a: Channel radius in fm.
@@ -373,8 +378,11 @@ class Workspace:
 
         Args:
             local, nonlocal_: The interaction, as in :meth:`smatrix`.
-            weights: Flux-normalized incoming amplitudes ``(nch, nw)``;
-                defaults to a unit incoming wave in each channel.
+            weights: Flux-normalized incoming amplitudes ``(nch, nw)``:
+                ``weights[c, w]`` is the incoming amplitude in channel slot
+                ``c`` of every block (the slots of :attr:`blocks`, padded
+                ones included) for incoming wave ``w``. Defaults to the
+                identity: a unit incoming wave in each channel in turn.
 
         Returns:
             ``(S, u, u_a)``, with ``u`` of shape ``(NE, NB, nw, nch, N)`` and

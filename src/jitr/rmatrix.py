@@ -20,9 +20,9 @@ mass ``mu_c``, the radial equations are
     \left[-\frac{d^2}{dr^2} + \frac{l_c(l_c+1)}{r^2} - k_c^2\right] u_c
     + \sum_{c'} \frac{2\mu_c}{\hbar^2} V_{cc'} u_{c'} = 0 .
 
-Writing ``u_c = sqrt(mu_c) ũ_c`` makes the coupling symmetric,
-``M_cc' = 2 sqrt(mu_c mu_c') / (ħc)^2``. Adding the Bloch operator
-``L_c = δ(r - a)(d/dr - B_c/a)`` to both sides (Descouvemont, Comput. Phys.
+Writing :math:`u_c = \sqrt{\mu_c}\, \tilde u_c` makes the coupling symmetric,
+:math:`M_{cc'} = 2 \sqrt{\mu_c \mu_{c'}} / (\hbar c)^2`. Adding the Bloch operator
+:math:`L_c = \delta(r - a)(d/dr - B_c/a)` to both sides (Descouvemont, Comput. Phys.
 Commun. 200 (2016) 199, Sec. 2) and projecting on the basis gives
 
 .. math::
@@ -32,41 +32,42 @@ Commun. 200 (2016) 199, Sec. 2) and projecting on the basis gives
         + \frac{l_c(l_c+1)}{r^2} - k_c^2 - \frac{B_c}{a^2} b b^T\right]
         + M_{cc'} \mathcal V_{cc'} ,
 
-where ``F`` is the matrix of ``-d^2/dx^2 + δ(x - 1) d/dx`` at ``a = 1`` (Baye,
-Eqs. 3.128-3.129), exact under ``r = a x`` because both terms scale as
-``1/a^2``. ``𝒱`` is the Lagrange matrix of the interaction in MeV:
+where ``F`` is the matrix of :math:`-d^2/dx^2 + \delta(x - 1)\, d/dx` at ``a = 1``
+(Baye, Eqs. 3.128-3.129), exact under ``r = a x`` because both terms scale as
+``1/a^2``. :math:`\mathcal V` is the Lagrange matrix of the interaction in MeV:
 ``diag(v(r_n))`` for a local term and ``a sqrt(w_n w_m) v(r_n, r_m)`` for a
-nonlocal one (Gauss quadrature of ``<φ_n|V|φ_m>``).
+nonlocal one (Gauss quadrature of :math:`\langle \varphi_n | V | \varphi_m \rangle`).
 
-**Open channels** use ``B_c = 0``; the right-hand side is then ``φ(a) ũ'(a)``
-and ``ũ(a) = a R ũ'(a)`` with the dimensionless, symmetric R-matrix
+**Open channels** use ``B_c = 0``; the right-hand side is then
+:math:`\varphi(a)\, \tilde u'(a)` and :math:`\tilde u(a) = a R\, \tilde u'(a)` with the
+dimensionless, symmetric R-matrix
 
 .. math::
     R = \frac{1}{a^2}\, b^T \tilde A^{-1} b .
 
-**Closed channels** use ``B_c = z W'(z) / W(z)`` at ``z = 2 κ_c a``, the
+**Closed channels** use ``B_c = z W'(z) / W(z)`` at :math:`z = 2 \kappa_c a`, the
 logarithmic derivative of their decaying Whittaker tail, so their right-hand
 side vanishes identically and they drop out of the matching while still
 coupling in the interior. Eliminating them from the B=0 R-matrix instead gives
 ``R_oo + R_oc B (1 - R_cc B)^{-1} R_co`` (Woodbury), which is the same thing.
 
 **Matching.** Outside ``a`` an open channel with flux-normalized incoming
-amplitudes ``w`` is ``ũ_c = k_c^{-1/2} (i/2)[w_c H^-_c - (S w)_c H^+_c]`` with
-``H^± = G ± iF`` at ``ρ = k_c r``. Inserting it in ``ũ(a) = a R ũ'(a)`` and
-multiplying by ``K = diag(sqrt k)`` gives
+amplitudes ``w`` is :math:`\tilde u_c = k_c^{-1/2} (i/2)[w_c H^-_c - (S w)_c H^+_c]`
+with :math:`H^\pm = G \pm iF` at :math:`\rho = k_c r`. Inserting it in
+:math:`\tilde u(a) = a R\, \tilde u'(a)` and multiplying by ``K = diag(sqrt k)`` gives
 
 .. math::
     S = Z_+^{-1} Z_-, \qquad
     Z_\pm = \mathrm{diag}(H^\pm) - a\,K R K\,\mathrm{diag}(H^{\pm\prime}),
 
-with ``'`` the derivative with respect to ``ρ``. This S is flux-normalized
+with ``'`` the derivative with respect to :math:`\rho`. This S is flux-normalized
 (unitary and symmetric for real potentials) for any per-channel ``k``, ``mu``
 and Sommerfeld parameter; ``H^-`` is used explicitly rather than ``conj(H^+)``.
 
 **Wavefunctions.** The interior coefficients for incoming weights ``w`` are
-``c = Ã^{-1} (b/√a) ũ'(a)`` with
-``ũ'_c(a) = sqrt(k_c) (i/2)[w_c H^-'_c - (S w)_c H^+'_c]``, so
-``ũ_c(r_n) = c_{c,n} / sqrt(a w_n)``.
+:math:`c = \tilde A^{-1} (b/\sqrt a)\, \tilde u'(a)` with
+:math:`\tilde u'_c(a) = \sqrt{k_c}\, (i/2)[w_c H^{-\prime}_c - (S w)_c H^{+\prime}_c]`,
+so :math:`\tilde u_c(r_n) = c_{c,n} / \sqrt{a w_n}`.
 """
 
 from __future__ import annotations
@@ -136,7 +137,8 @@ def mesh(n: int, a: float) -> Mesh:
 
 def interaction(mesh: Mesh, local=None, nonlocal_=None):
     """Lagrange matrix ``(..., N, N)`` of a local ``v(r_n)`` and/or nonlocal
-    ``v(r_n, r_m)`` interaction, in the units of ``v``."""
+    ``v(r_n, r_m)`` interaction, in MeV. A local ``v`` is in MeV; a nonlocal
+    one in MeV/fm, so that ``int v(r, r') u(r') dr'`` is in MeV."""
     N = mesh.x.size
     V = jnp.zeros((N, N))
     if local is not None:
@@ -154,11 +156,13 @@ def solve(mesh: Mesh, l, k2, M, V, H, Bc, is_open, weights=None):
     Args:
         mesh: The Lagrange-Legendre mesh.
         l: Orbital angular momentum of each channel, shape ``(nch,)``.
-        k2: Squared wavenumber in fm^-2, negative for closed channels, ``(nch,)``.
-        M: Symmetric mass factor ``2 sqrt(mu_c mu_c') / (ħc)^2`` in
+        k2: Squared wavenumber in fm^-2, ``(nch,)``. Negative for closed
+            channels, where it enters only the kinetic diagonal; their
+            boundary condition is ``Bc``.
+        M: Symmetric mass factor :math:`2 \sqrt{\mu_c \mu_{c'}} / (\hbar c)^2` in
             MeV^-1 fm^-2, ``(nch, nch)``.
         V: Lagrange matrix of the interaction in MeV, ``(nch, nch, N, N)``.
-        H: ``(H^+, H^-, H^+', H^-')`` at ``ρ = k_c a``, shape ``(4, nch)``;
+        H: ``(H^+, H^-, H^+', H^-')`` at :math:`\rho = k_c a`, shape ``(4, nch)``;
             ignored for channels that are not open.
         Bc: Bloch constant of each channel (0 for open ones), ``(nch,)``.
         is_open: Mask of open channels, ``(nch,)``.
@@ -168,7 +172,7 @@ def solve(mesh: Mesh, l, k2, M, V, H, Bc, is_open, weights=None):
     Returns:
         The flux-normalized S-matrix, zero outside the open-open block, and
         if ``weights`` is given the coefficients ``(nw, nch, N)`` so that
-        ``ũ_c(r_n) = c[:, c, n] / sqrt(a w_n)``.
+        :math:`\tilde u_c(r_n) = c[:, c, n] / \sqrt{a w_n}`.
     """
     nch, N, a = l.shape[0], mesh.x.size, mesh.a
     b = jnp.asarray(mesh.b)
@@ -199,23 +203,26 @@ def solve(mesh: Mesh, l, k2, M, V, H, Bc, is_open, weights=None):
 
 
 def integrate(mesh: Mesh, f):
-    """Gauss quadrature of ``∫_0^a f(r) dr`` from ``f(r_n)``."""
+    r"""Gauss quadrature of :math:`\int_0^a f(r)\,dr` from ``f(r_n)``."""
     return mesh.a * jnp.sum(mesh.w * f, axis=-1)
 
 
 def integrate2(mesh: Mesh, f):
-    """Gauss quadrature of ``∫∫_0^a f(r, r') dr dr'`` from ``f(r_n, r_m)``."""
+    r"""Gauss quadrature of :math:`\int_0^a\!\int_0^a f(r, r')\,dr\,dr'` from
+    ``f(r_n, r_m)``."""
     return mesh.a**2 * jnp.einsum("n,m,...nm->...", mesh.w, mesh.w, f)
 
 
 def fourier_bessel(mesh: Mesh, l: int, f, k):
-    r"""``∫_0^a j_l(k r) r^2 f(r) dr`` at each ``k`` (host-side, numpy)."""
+    r""":math:`\int_0^a j_l(k r)\, r^2 f(r)\,dr` at each ``k`` (host-side, numpy:
+    not traced or differentiable)."""
     r = mesh.r
     return mesh.a * (sc.spherical_jn(l, np.outer(k, r)) * r**2 * mesh.w) @ f
 
 
 def fourier_bessel2(mesh: Mesh, l: int, f, k):
-    r"""``(2/π) ∫∫ j_l(k r) r^2 f(r, r') r'^2 j_l(k' r') dr dr'`` on ``k × k'``."""
+    r""":math:`(2/\pi) \iint j_l(k r)\, r^2 f(r, r')\, r'^2 j_l(k' r')\,dr\,dr'` on
+    :math:`k \times k'` (host-side, numpy: not traced or differentiable)."""
     r = mesh.r
     g = sc.spherical_jn(l, np.outer(k, r)) * r**2 * mesh.w
     return (2 / np.pi) * mesh.a**2 * g @ f @ g.T
