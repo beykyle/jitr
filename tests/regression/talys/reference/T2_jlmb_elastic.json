@@ -54,6 +54,7 @@
     "source_sample": "talys/samples/n-Sn120-omp-JLM/new/talys.inp",
     "source_mirror": "talys/",
     "output_file": "nn0010.000ang.L00",
+    "outputs_dir": "talys/outputs/T2_jlmb_elastic",
     "parser": "tests/regression/talys/tools/parse_talys.py",
     "column": "direct",
     "input_overrides": [
@@ -63,6 +64,7 @@
       "fileelastic y",
       "ecissave y"
     ],
-    "ay_file": "incident.ang"
+    "ay_file": "incident.ang",
+    "ecis_input": "ecisinc.inp"
   }
 }

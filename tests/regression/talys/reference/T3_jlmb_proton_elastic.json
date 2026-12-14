@@ -53,6 +53,7 @@
     "version": "TALYS-2.2",
     "source_sample": "tests/regression/talys/inputs/T3_jlmb_proton_elastic.inp",
     "output_file": "pp0010.000ang.L00",
+    "outputs_dir": "talys/outputs/T3_jlmb_proton_elastic",
     "parser": "tests/regression/talys/tools/parse_talys.py",
     "column": "direct",
     "input_overrides": [
@@ -62,6 +63,7 @@
       "ecissave y"
     ],
     "ay_file": "incident.ang",
-    "min_angle_deg": 1.0
+    "min_angle_deg": 1.0,
+    "ecis_input": "ecisinc.inp"
   }
 }
