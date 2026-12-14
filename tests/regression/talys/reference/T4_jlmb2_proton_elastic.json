@@ -42,6 +42,10 @@
     "dsdo_mb_per_sr": {
       "rtol": 0.02,
       "atol": 1.0
+    },
+    "Ay": {
+      "rtol": 0.0,
+      "atol": 0.01
     }
   },
   "reference_run": {
@@ -55,7 +59,10 @@
       "projectile p",
       "jlmmode 2",
       "outangle y",
-      "fileelastic y"
-    ]
+      "fileelastic y",
+      "ecissave y"
+    ],
+    "ay_file": "incident.ang",
+    "min_angle_deg": 1.0
   }
 }

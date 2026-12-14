@@ -42,6 +42,10 @@
     "dsdo_mb_per_sr": {
       "rtol": 0.05,
       "atol": 1.0
+    },
+    "Ay": {
+      "rtol": 0.0,
+      "atol": 0.05
     }
   },
   "reference_run": {
@@ -56,7 +60,9 @@
       "energy T2_jlmb_elastic.energies",
       "jlmmode 2",
       "outangle y",
-      "fileelastic y"
-    ]
+      "fileelastic y",
+      "ecissave y"
+    ],
+    "ay_file": "incident.ang"
   }
 }

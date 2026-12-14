@@ -42,6 +42,10 @@
     "dsdo_mb_per_sr": {
       "rtol": 0.05,
       "atol": 1.0
+    },
+    "Ay": {
+      "rtol": 0.0,
+      "atol": 0.05
     }
   },
   "reference_run": {
@@ -55,7 +59,9 @@
     "input_overrides": [
       "energy T1_jlm_elastic.energies",
       "outangle y",
-      "fileelastic y"
-    ]
+      "fileelastic y",
+      "ecissave y"
+    ],
+    "ay_file": "incident.ang"
   }
 }
