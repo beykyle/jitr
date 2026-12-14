@@ -18,7 +18,7 @@ from jitr.folding.jlm import (
 )
 from jitr.optical_potentials.omp import LocalOpticalPotential
 from jitr.optical_potentials.potential_forms import coulomb_charged_sphere
-from jitr.reactions import ElasticReaction, Nucleus, Particle, Reaction
+from jitr.reactions import ElasticReaction, Nucleus, Reaction
 from jitr.utils.constants import AMU
 from jitr.utils.density import density_table
 from jitr.utils.kinematics import classical_kinematics, classical_kinematics_cm
@@ -441,7 +441,7 @@ def _build_reaction_particle(
     particle_data: dict[str, Any],
     mass_model: str,
     mass_kwargs: dict[str, str],
-) -> Particle | tuple[int, int]:
+) -> Nucleus | tuple[int, int]:
     if mass_model == "tabulated":
         return (particle_data["A"], particle_data["Z"])
     if mass_model == "integer_amu":

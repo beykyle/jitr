@@ -47,6 +47,13 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``channel(c)`` returns views of the parent's arrays.
 * ``Reaction.to_lab_frame`` and ``to_cm_frame`` take ``Ecm`` (and ``Q``) by
   keyword, so v3 calls that passed ``Elab`` positionally fail loudly.
+* Removed: the reaction classes other than ``Reaction`` and
+  ``ElasticReaction``, ``Particle`` (merged into ``Nucleus``) and the
+  non-nuclear particles, and helpers nothing used (``get_params``,
+  ``H_plus`` and friends, the module-level density functions,
+  ``binding_energy``); see the migration guide. ``get_symbol`` and
+  ``get_latex`` are one ``symbol(A, Z, latex=False)``. The mass and density
+  tables load on first use.
 * New ``jitr.utils.angular_momentum`` holds 3j/6j symbols and
   Clebsch-Gordan coefficients for half-integer spins.
 * Calls that used to give silently wrong answers now raise or are fixed:

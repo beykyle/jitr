@@ -168,6 +168,26 @@ keyword. v3 code that passed the lab energy positionally now fails loudly,
 instead of returning slightly wrong angles. `Q` defaults to the reaction's
 own Q-value.
 
+## Smaller removals
+
+| v3 | v4 |
+|---|---|
+| `InelasticReaction`, `TotalReaction`, `AbsorptionReaction` | `Reaction(target, projectile, process="inl" / "tot" / "abs")` |
+| `InclusiveReaction`, `GammaCaptureReaction`, processes `"x"`, `"f"`, `"non"`, `"sct"`; `Gamma`, `Electron`, `Positron` | gone: a `Reaction` is between nuclei, and an unknown process raises |
+| `Particle`, `Particle.parse` | `Nucleus`, `Nucleus.parse` |
+| `get_symbol(A, Z)`, `get_latex(A, Z)` | `symbol(A, Z)`, `symbol(A, Z, latex=True)` (or `str(nucleus)`, `nucleus.latex()`) |
+| `these_things_are_all_nuclei` | gone |
+| `Reaction.Ef`, `threshold` could be `None` | always floats |
+| `Global.get_params(A, Z, Elab)` (KDUQ, CHUQ, WLH) | `calculate_params(projectile, (A, Z), Elab, *model.params.values())` |
+| `free_solutions.H_plus(s, l, eta)`, `H_minus`, `H_plus_prime`, `H_minus_prime` | `coulomb_hankel_table(s, eta, l)`, fields `Hp`, `Hm`, `Hpp`, `Hmp` at index `l` |
+| `density.proton_density(A, Z, r)`, `neutron_density`, `matter_density` | `density.density_table(A, Z).proton_density(r)` etc. |
+| `density.read_rad_file`, `write_density_npz` | `scripts/convert_density_tables.py` |
+| `mass.binding_energy`, `mass.__MASS_MODELS__` | `mass.mass(A, Z)`; `mass.mass_models()` |
+| `ILDAFolder.differentiate`, `poly.poly1d_deriv`, iterating a `ChannelKinematics` | gone (`jax.tree.leaves(kinematics)` for the last) |
+
+The mass and density tables are read on first use instead of at
+`import jitr`.
+
 ## JLM parameter conflicts
 
 A named `parameterization` together with explicit `coeffs_*`, `D_damping`,
