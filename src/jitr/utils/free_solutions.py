@@ -49,40 +49,41 @@ def _coulomb_recurrence_table(
     solution).
     """
     assert lmax >= 1
-    n = lmax + 1
+    n_l = lmax + 1
 
-    def a(L):  # coefficient of u_{L+1}
+    # A&S 14.2.3: next(L) u_{L+1} = this(L) u_L - previous(L) u_{L-1}
+    def next_coeff(L):
         return L * np.sqrt((L + 1) ** 2 + eta**2)
 
-    def b(L):  # coefficient of u_L
+    def this_coeff(L):
         return (2 * L + 1) * (eta + L * (L + 1) / rho)
 
-    def c(L):  # coefficient of u_{L-1}
+    def previous_coeff(L):
         return (L + 1) * np.sqrt(L**2 + eta**2)
 
     F0, G0 = _coulomb_FG(rho, eta, 0)
     _, G1 = _coulomb_FG(rho, eta, 1)
 
     # G upward from the anchors
-    G = np.empty(n)
+    G = np.empty(n_l)
     G[0], G[1] = G0, G1
-    for L in range(1, n - 1):
-        G[L + 1] = (b(L) * G[L] - c(L) * G[L - 1]) / a(L)
+    for L in range(1, n_l - 1):
+        G[L + 1] = (this_coeff(L) * G[L] - previous_coeff(L) * G[L - 1]) / next_coeff(L)
 
     # F downward (Miller), with rescaling against overflow
-    l_top = int(max(n + 1, rho + 10.0 * np.sqrt(rho) + 20))
+    l_top = int(max(n_l + 1, rho + 10.0 * np.sqrt(rho) + 20))
     u_next, u = 0.0, 1e-30
     F = np.zeros(l_top + 1)
     F[l_top] = u
     for L in range(l_top, 0, -1):
-        u_prev = (b(L) * u - a(L) * u_next) / c(L)
+        u_prev = (this_coeff(L) * u - next_coeff(L) * u_next) / previous_coeff(L)
         u_next, u = u, u_prev
         F[L - 1] = u
         if abs(u) > 1e200:
             F[L - 1 :] /= 1e200
             u_next /= 1e200
             u /= 1e200
-    F = F[:n] * (F0 / F[0])
+    F = F[:n_l] * (F0 / F[0])
     return F, G
 
 
@@ -92,9 +93,11 @@ def _derivative_table(u: FloatArray, rho: float, eta: float) -> FloatArray:
     Abramowitz & Stegun 14.2.1 applied to a table of ``F`` or ``G``.
     """
     L = np.arange(u.size - 1, dtype=np.float64)
-    return ((L + 1) / rho + eta / (L + 1)) * u[:-1] - np.sqrt(
+    # u'_L = ((L+1)/rho + eta/(L+1)) u_L - sqrt(1 + eta^2/(L+1)^2) u_{L+1}
+    u_L, u_next = u[:-1], u[1:]
+    return ((L + 1) / rho + eta / (L + 1)) * u_L - np.sqrt(
         1 + eta**2 / (L + 1) ** 2
-    ) * u[1:]
+    ) * u_next
 
 
 def coulomb_hankel_table(
@@ -118,12 +121,11 @@ def coulomb_hankel_table(
     F, G = F[: lmax + 1], G[: lmax + 1]
     bad = np.flatnonzero(np.abs(Fp * G - F * Gp - 1.0) > wronskian_tol)
     for l in bad.tolist():
-        pair = np.array([_coulomb_FG(rho, eta, l), _coulomb_FG(rho, eta, l + 1)])
-        F[l], G[l] = pair[0]
-        Fp[l], Gp[l] = (
-            _derivative_table(pair[:, 0], rho, eta)[0],
-            _derivative_table(pair[:, 1], rho, eta)[0],
-        )
+        # (F, G) at l and l + 1 from mpmath, enough for the derivative at l
+        FG = np.array([_coulomb_FG(rho, eta, l), _coulomb_FG(rho, eta, l + 1)])
+        F[l], G[l] = FG[0]
+        Fp[l] = _derivative_table(FG[:, 0], rho, eta)[0]
+        Gp[l] = _derivative_table(FG[:, 1], rho, eta)[0]
     return CoulombHankelTable(
         Hp=(G + 1j * F).astype(np.complex128),
         Hm=(G - 1j * F).astype(np.complex128),

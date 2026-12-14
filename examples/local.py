@@ -15,23 +15,24 @@ from jitr.optical_potentials.potential_forms import (
     woods_saxon_potential,
 )
 from jitr.reactions import Level
-from jitr.utils import delta, radial_equation
+from jitr.utils import constants, delta, mass, radial_equation
 from jitr.utils.free_solutions import coulomb_hankel_table
 from jitr.utils.kinematics import classical_kinematics, level_kinematics
 from jitr.xs import coupled
 
-MASS_CA48, MASS_P, ZZ = 44657.26581995028, 938.271653086152, 20
+MASS_CA48, MASS_P, ZZ = mass.mass(48, 20)[0], constants.MASS_P, 20
 
 
 def potential(r, V0=60.0, W0=20.0, R0=4.0, a0=0.5):
     return -woods_saxon_potential(r, V0, W0, R0, a0) + coulomb_charged_sphere(r, ZZ, R0)
 
 
-def workspace(Elab, radius=3 * 2 * np.pi / 0.8, nbasis=100, lmax=0):
+def workspace(Elab, channel_radius_fm=3 * 2 * np.pi / 0.8, nbasis=100, lmax=0):
     """One level, spin 0: every J^pi block is the single partial wave l = J."""
-    kin = classical_kinematics(MASS_CA48, MASS_P, np.atleast_1d(Elab), ZZ)
-    k2, mu, eta = level_kinematics(kin, [0.0])
-    return kin, coupled.Workspace(radius, nbasis, [Level(0)], lmax, k2, mu, eta)
+    kinematics = classical_kinematics(MASS_CA48, MASS_P, np.atleast_1d(Elab), ZZ)
+    k2, mu, eta = level_kinematics(kinematics, [0.0])
+    ws = coupled.Workspace(channel_radius_fm, nbasis, [Level(0)], lmax, k2, mu, eta)
+    return kinematics, ws
 
 
 def runge_kutta(l, k, mu, eta, a, r0=1e-3):
@@ -51,10 +52,12 @@ def runge_kutta(l, k, mu, eta, a, r0=1e-3):
 
 
 def local_interaction_example():
-    kin, ws = workspace(14.1)
+    kinematics, ws = workspace(14.1)
     S, u, _ = ws.wavefunctions(local=[(np.eye(1), potential(ws.r))])
     S_lm, u_lm = complex(S[0, 0, 0, 0]), np.asarray(u[0, 0, 0, 0])
-    S_rk, sol = runge_kutta(0, kin.k[0], kin.mu, kin.eta[0], ws.mesh.a)
+    S_rk, sol = runge_kutta(
+        0, kinematics.k[0], kinematics.mu, kinematics.eta[0], ws.mesh.a
+    )
     u_rk = sol(ws.r)[0]
     u_rk *= u_lm[20] / u_rk[20]  # the integration has arbitrary normalization
 
@@ -80,7 +83,7 @@ def channel_radius_dependence():
     radii = np.linspace(8, 30, 23)
     deltas = []
     for a in radii:
-        _, ws = workspace(14.1, radius=a, nbasis=int(5 * a), lmax=3)
+        _, ws = workspace(14.1, channel_radius_fm=a, nbasis=int(5 * a), lmax=3)
         S = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
         deltas.append([complex(*delta(S[0, b, 0, 0])) for b in range(4)])
     deltas = np.array(deltas)
@@ -95,14 +98,17 @@ def channel_radius_dependence():
 def relative_error_over_energy():
     """All energies in one workspace call, against Runge-Kutta energy by energy."""
     energies = np.linspace(0.5, 120, 200)
-    kin, ws = workspace(energies, radius=5 * 2 * np.pi / 0.8, nbasis=60, lmax=2)
+    kinematics, ws = workspace(
+        energies, channel_radius_fm=5 * 2 * np.pi / 0.8, nbasis=60, lmax=2
+    )
     S = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
     S = np.asarray(S[:, :, 0, 0])
     error = np.zeros((3, energies.size))
-    for e in range(energies.size):
+    for energy in range(energies.size):
         for l in range(3):
-            S_rk, _ = runge_kutta(l, kin.k[e], kin.mu, kin.eta[e], ws.mesh.a)
-            error[l, e] = abs(S_rk - S[e, l]) / abs(S_rk)
+            k, eta = kinematics.k[energy], kinematics.eta[energy]
+            S_rk, _ = runge_kutta(l, k, kinematics.mu, eta, ws.mesh.a)
+            error[l, energy] = abs(S_rk - S[energy, l]) / abs(S_rk)
     for l in range(3):
         plt.plot(energies, 100 * error[l], label=rf"$l = {l}$")
     plt.ylabel(r"$|S^{\rm RK}_l - S^{\rm LM}_l| / |S^{\rm RK}_l|$ [%]")

@@ -155,12 +155,15 @@ def level_kinematics(
     Returns:
         ``(k2, mu, eta)``, each of shape ``(NE, nlev)``.
     """
+    # energies down the rows, levels across the columns: (NE, nlev)
     k0 = np.atleast_1d(entrance.k)[:, None]
-    mu = np.broadcast_to(np.reshape(entrance.mu, (-1, 1)), k0.shape) * np.ones(
-        np.size(Ex)
-    )
-    k2 = k0**2 - 2 * mu * np.asarray(Ex, dtype=np.float64) / HBARC**2
-    eta = np.atleast_1d(entrance.eta)[:, None] * k0 / np.sqrt(np.abs(k2))
+    eta0 = np.atleast_1d(entrance.eta)[:, None]
+    mu0 = np.broadcast_to(np.reshape(entrance.mu, (-1, 1)), k0.shape)
+    mu = mu0 * np.ones(np.size(Ex))
+    Ex = np.asarray(Ex, dtype=np.float64)
+    k2 = k0**2 - 2 * mu * Ex / HBARC**2
+    # eta k is fixed by the charges and mu, so eta scales as 1/|k|
+    eta = eta0 * k0 / np.sqrt(np.abs(k2))
     return k2, mu, eta
 
 
@@ -192,8 +195,10 @@ def _trailing(x: jax.Array, ndim: int) -> jax.Array:
 
 
 def _deg_to_rad(angles_deg: npt.ArrayLike) -> jax.Array:
-    a = _f64(angles_deg)
-    return jnp.where((a >= 0.0) & (a <= 180.0), jnp.deg2rad(a), jnp.nan)
+    """Radians, NaN outside [0, 180] degrees."""
+    angles = _f64(angles_deg)
+    in_range = (angles >= 0.0) & (angles <= 180.0)
+    return jnp.where(in_range, jnp.deg2rad(angles), jnp.nan)
 
 
 def _boost_relativistic(ma, mb, mc, Elab, Q) -> tuple[jax.Array, jax.Array]:
@@ -342,10 +347,12 @@ def _check_inputs(
     single_valued: bool,
 ) -> None:
     """Eager validation used by ``check=True``; raises ``ValueError``."""
-    a = _concrete(angles_deg, "angles")
-    bad = (a < 0.0) | (a > 180.0) | ~np.isfinite(a)
+    angles = _concrete(angles_deg, "angles")
+    bad = (angles < 0.0) | (angles > 180.0) | ~np.isfinite(angles)
     if np.any(bad):
-        raise ValueError(f"angles must be in [0, 180] degrees; got {_fmt(a[bad])}.")
+        raise ValueError(
+            f"angles must be in [0, 180] degrees; got {_fmt(angles[bad])}."
+        )
     E = Elab if relativistic else Ecm
     label = "Elab" if relativistic else "Ecm"
     E_arr, Q_arr = np.broadcast_arrays(_concrete(E, label), _concrete(Q, "Q"))

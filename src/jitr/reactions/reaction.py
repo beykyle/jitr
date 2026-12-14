@@ -11,7 +11,7 @@ from numpy.typing import ArrayLike
 
 from .._types import ArrayOrScalar
 from ..utils import constants, mass
-from ..utils import kinematics as kin
+from ..utils import kinematics as frame_transforms
 from ..utils.kinematics import (
     ChannelKinematics,
     classical_kinematics,
@@ -383,7 +383,9 @@ class Reaction:
         so that a lab energy cannot be passed by mistake; ``Q`` defaults to
         ``self.Q``."""
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "to_lab_frame")
-        return kin.cm_to_lab_frame(theta_cm, ma, mb, mc, md, Ecm, Q, check=check)
+        return frame_transforms.cm_to_lab_frame(
+            theta_cm, ma, mb, mc, md, Ecm, Q, check=check
+        )
 
     def to_cm_frame(
         self,
@@ -397,7 +399,9 @@ class Reaction:
         masses: :func:`jitr.utils.kinematics.lab_to_cm_frame`. ``Ecm`` and
         ``Q`` as for :meth:`to_lab_frame`."""
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "to_cm_frame")
-        return kin.lab_to_cm_frame(theta_lab, ma, mb, mc, md, Ecm, Q, check=check)
+        return frame_transforms.lab_to_cm_frame(
+            theta_lab, ma, mb, mc, md, Ecm, Q, check=check
+        )
 
     def _frame_masses_and_Q(
         self, Q: ArrayLike | None, caller: str
@@ -435,7 +439,7 @@ class Reaction:
         masses: :func:`jitr.utils.kinematics.jacobian_lab_to_cm`. ``Q``
         (including excitation energies) defaults to ``self.Q``."""
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "jacobian_lab_to_cm")
-        return kin.jacobian_lab_to_cm(
+        return frame_transforms.jacobian_lab_to_cm(
             theta_cm, ma, mb, mc, md, kinematics, Q, relativistic, check=check
         )
 
@@ -452,7 +456,7 @@ class Reaction:
         this reaction's masses: :func:`jitr.utils.kinematics.dsigma_lab_to_cm`.
         ``Q`` defaults to ``self.Q``."""
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_lab_to_cm")
-        return kin.dsigma_lab_to_cm(
+        return frame_transforms.dsigma_lab_to_cm(
             xs_lab, theta_lab, ma, mb, mc, md, kinematics, Q, relativistic, check=check
         )
 
@@ -469,7 +473,7 @@ class Reaction:
         this reaction's masses: :func:`jitr.utils.kinematics.dsigma_cm_to_lab`.
         ``Q`` defaults to ``self.Q``."""
         ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_cm_to_lab")
-        return kin.dsigma_cm_to_lab(
+        return frame_transforms.dsigma_cm_to_lab(
             xs_cm, theta_cm, ma, mb, mc, md, kinematics, Q, relativistic, check=check
         )
 

@@ -37,22 +37,18 @@ def energy_grid(evaluate):
     def wrapper(self, rgrid, reaction, kinematics, *params):
         if np.ndim(kinematics.Elab) != 1:
             return evaluate(self, rgrid, reaction, kinematics, *params)
-        grid = [f.name for f in dataclasses.fields(kinematics)]
-        grid = [n for n in grid if np.ndim(getattr(kinematics, n)) == 1]
-        per_energy = [
-            evaluate(
-                self,
-                rgrid,
-                reaction,
-                dataclasses.replace(
-                    kinematics, **{n: getattr(kinematics, n)[i] for n in grid}
-                ),
-                *params,
-            )
-            for i in range(np.size(kinematics.Elab))
-        ]
+        # the kinematic fields that vary with energy
+        names = [field.name for field in dataclasses.fields(kinematics)]
+        by_energy = [name for name in names if np.ndim(getattr(kinematics, name)) == 1]
+        per_energy = []
+        for energy in range(np.size(kinematics.Elab)):
+            values = {name: getattr(kinematics, name)[energy] for name in by_energy}
+            at_energy = dataclasses.replace(kinematics, **values)
+            per_energy.append(evaluate(self, rgrid, reaction, at_energy, *params))
+        # each term (central, spin-orbit, Coulomb) stacked over energies;
+        # scalar terms (e.g. no Coulomb) broadcast to the grid first
         return tuple(
-            _stack([_xp(t).broadcast_to(t, np.shape(rgrid)) for t in terms])
+            _stack([_xp(term).broadcast_to(term, np.shape(rgrid)) for term in terms])
             for terms in zip(*per_energy, strict=True)
         )
 

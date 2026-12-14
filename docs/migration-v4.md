@@ -153,9 +153,9 @@ wrong numbers silently:
 
 | v3 | v4 |
 |---|---|
-| `ProjectileTargetSystem`, `get_partial_wave_channels`, `Channels`, `Asymptotics`, coupling callables | `jitr.xs.coupled.Workspace(R, nbasis, levels, lmax, k2, mu, eta)` with `levels = [jitr.reactions.Level(I, parity, s), ...]` and `k2, mu, eta = jitr.utils.kinematics.level_kinematics(kin, Ex)` |
-| `solver.solve(channels[l], asymptotics[l], local_potential=V)` | `S = ws.smatrix(local=[(C, v), ...], nonlocal_=[...])` over all J^π blocks and energies (the open mask is `ws.open`); `C` is a constant coupling matrix (`np.eye`, `spin_orbit(ws.blocks, levels)`, `rotor(ws.blocks, levels, λ)` for even `λ`, ...) |
-| one channel of a coupled system | `ws.channel(c)`: the single-level workspace of channel slot `c` of every block, its arrays views of the parent's |
+| `ProjectileTargetSystem`, `get_partial_wave_channels`, `Channels`, `Asymptotics`, coupling callables | `jitr.xs.coupled.Workspace(channel_radius_fm, nbasis, levels, lmax, k2, mu, eta)` with `levels = [jitr.reactions.Level(I, parity, s), ...]` and `k2, mu, eta = jitr.utils.kinematics.level_kinematics(kin, Ex)` |
+| `solver.solve(channels[l], asymptotics[l], local_potential=V)` | `S = ws.smatrix(local=[(C, v), ...], nonlocal_=[...])` over all J^π blocks and energies (the open mask is `ws.is_open`); `C` is a constant coupling matrix (`np.eye`, `spin_orbit(ws.blocks, levels)`, `rotor(ws.blocks, levels, λ)` for even `λ`, ...) |
+| one channel of a coupled system | `ws.channel(c)`: the single-level workspace of channel `c` of every block, its arrays views of the parent's |
 | `Wavefunctions(...).uint()` | `S, u, u_a = ws.wavefunctions(local=..., weights=...)`, values on `ws.r` |
 | `Wavefunctions(...).uext()`, `uint()` at any `r` | gone: values are on the mesh `ws.r` only; outside the channel radius use `free_solutions.coulomb_hankel_table` with `S` (below) |
 | `free_solutions.Gamow_factor` | gone |

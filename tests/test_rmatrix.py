@@ -267,3 +267,36 @@ def test_coefficients_reproduce_exterior_wave_at_boundary():
     u_a = np.asarray(c) @ m.b / np.sqrt(a)  # (nw, nch)
     exterior = (0.5j * (H[1][:, None] * w - H[0][:, None] * (np.asarray(S) @ w))).T
     np.testing.assert_allclose(u_a, exterior / np.sqrt(K), atol=1e-10)
+
+
+def test_vmap_over_energies_equals_a_loop():
+    """The rmatrix docstring's recipe: vmap the per-energy arguments of solve."""
+    import jax
+
+    a, N, nch = 14.0, 40, 3
+    m = rmatrix.mesh(N, a)
+    M = 2 * np.sqrt(np.outer(MU, MU)) / HBARC**2
+    l = np.ones(nch, int)
+    is_open = np.ones(nch, bool)
+    scales = np.array([0.8, 1.0, 1.3])  # three energies, k scaled
+    k2, V, H, Bc = [], [], [], []
+    for scale in scales:
+        k = scale * K
+        Vi = np.zeros((nch, nch, N, N), complex)
+        for c in range(nch):
+            Vi[c, c] = np.diag(-40.0 * _ws(m.r) + _coulomb(m.r, ETA[c], k[c], MU[c]))
+        for c in range(nch - 1):
+            Vi[c, c + 1] = Vi[c + 1, c] = np.diag(5.0 * _ws(m.r))
+        k2.append(k**2)
+        V.append(Vi)
+        H.append(np.array([hankel(k[c], ETA[c], a, 1) for c in range(nch)]).T)
+        Bc.append(np.zeros(nch))
+    k2, V, H, Bc = map(np.array, (k2, V, H, Bc))
+
+    batched = jax.vmap(rmatrix.solve, in_axes=(None, None, 0, None, 0, 0, 0, None))
+    S = batched(m, l, k2, M, V, H, Bc, is_open)
+    for energy in range(len(scales)):
+        S_loop = rmatrix.solve(
+            m, l, k2[energy], M, V[energy], H[energy], Bc[energy], is_open
+        )
+        np.testing.assert_allclose(S[energy], S_loop, rtol=1e-12, atol=1e-14)

@@ -35,7 +35,7 @@ def coupled_channels_example():
         (coupling, spg(r, -42.0, 0, 4.0, 0.8)),
     ]
     S, u, _ = workspace.wavefunctions(local=terms)
-    S, is_open = np.asarray(S[0]), np.asarray(workspace.open[0])
+    S, is_open = np.asarray(S[0]), np.asarray(workspace.is_open[0])
 
     for b in range(3):  # J = 0, 1, 2
         n = int(is_open[b].sum())

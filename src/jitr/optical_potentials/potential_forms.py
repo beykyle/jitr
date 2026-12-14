@@ -103,8 +103,8 @@ def woods_saxon_prime_safe(r: ArrayOrScalar, R: float, a: float) -> ArrayOrScala
     """Evaluate the radial derivative of the Woods-Saxon shape safely."""
     xp = _xp(r, R, a)
     x = (r - R) / a
-    e = xp.exp(xp.minimum(x, MAX_ARG))
-    return _real(xp.where(x <= MAX_ARG, -e / (a * (1 + e) ** 2), 0.0))
+    exp_x = xp.exp(xp.minimum(x, MAX_ARG))
+    return _real(xp.where(x <= MAX_ARG, -exp_x / (a * (1 + exp_x) ** 2), 0.0))
 
 
 def woods_saxon_central(

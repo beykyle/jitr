@@ -68,6 +68,26 @@ and Sommerfeld parameter; ``H^-`` is used explicitly rather than ``conj(H^+)``.
 :math:`c = \tilde A^{-1} (b/\sqrt a)\, \tilde u'(a)` with
 :math:`\tilde u'_c(a) = \sqrt{k_c}\, (i/2)[w_c H^{-\prime}_c - (S w)_c H^{+\prime}_c]`,
 so :math:`\tilde u_c(r_n) = c_{c,n} / \sqrt{a w_n}`.
+
+**Vectorizing.** :func:`solve` is a jitted function of arrays, so
+:func:`jax.vmap` batches it. Over energies, map the arguments that carry a
+leading energy axis and keep the rest fixed::
+
+    batched = jax.vmap(solve, in_axes=(None, None, 0, None, 0, 0, 0, None))
+    S = batched(mesh, l, k2, M, V, H, Bc, is_open)   # (NE, nch, nch)
+
+with ``k2``, ``V``, ``H`` and ``Bc`` of shapes ``(NE, nch)``,
+``(NE, nch, nch, N, N)``, ``(NE, 4, nch)`` and ``(NE, nch)``.
+:class:`jitr.xs.coupled.Workspace` maps over J^pi blocks and energies with
+``jax.lax.map(..., batch_size=...)`` instead, which vmaps within batches of
+that size to bound the memory of the ``(nch N)^2`` systems.
+
+**Notation**, here and across jitr: ``c, cp`` index the channels of a block
+(``cp`` for c'), ``alpha`` the levels of the target and ``n, m`` the mesh
+points; ``nch`` is the number of channels in a block, ``N`` of mesh points,
+``NE`` of energies and ``NB`` of J^pi blocks. ``a`` is the channel radius in
+fm. Capitals are the matrices of the papers cited (``A, R, S, Z, M, H, K``,
+``F``).
 """
 
 from __future__ import annotations
@@ -110,11 +130,15 @@ class Mesh(NamedTuple):
 
 def mesh(n: int, a: float) -> Mesh:
     """Lagrange-Legendre mesh with ``n`` points on ``[0, a]`` (``a`` in fm)."""
+    # Gauss-Legendre nodes and weights, mapped from (-1, 1) to (0, 1)
     x, w = np.polynomial.legendre.leggauss(n)
     x, w = (x + 1) / 2, w / 2
-    i = np.arange(1, n + 1)
-    sign = (-1.0) ** np.add.outer(i, i)
-    xn, xm = np.meshgrid(x, x, indexing="ij")
+    index = np.arange(1, n + 1)
+    sign = (-1.0) ** np.add.outer(index, index)  # (-1)^(n + m)
+    x_n, x_m = np.meshgrid(x, x, indexing="ij")
+
+    # kinetic energy plus Bloch d/dx at a = 1, Baye Eqs. 3.128-3.129: the
+    # off-diagonal formula divides by zero on the diagonal, set just after
     with np.errstate(divide="ignore", invalid="ignore"):
         F = (
             sign
@@ -122,28 +146,34 @@ def mesh(n: int, a: float) -> Mesh:
                 n**2
                 + n
                 + 1.0
-                + (xn + xm - 2 * xn * xm) / (xn - xm) ** 2
-                - 1 / (1 - xn)
-                - 1 / (1 - xm)
+                + (x_n + x_m - 2 * x_n * x_m) / (x_n - x_m) ** 2
+                - 1 / (1 - x_n)
+                - 1 / (1 - x_m)
             )
-            / np.sqrt(xn * xm * (1 - xn) * (1 - xm))
+            / np.sqrt(x_n * x_m * (1 - x_n) * (1 - x_m))
         )
     F[np.diag_indices(n)] = ((4 * n**2 + 4 * n + 3) * x * (1 - x) - 6 * x + 1) / (
         3 * x**2 * (1 - x) ** 2
     )
-    b = (-1.0) ** (n - i) / np.sqrt(x * (1 - x))
+    # basis functions at the surface x = 1, Baye Eq. 3.122
+    b = (-1.0) ** (n - index) / np.sqrt(x * (1 - x))
     return Mesh(x, w, float(a), F, b)
 
 
 def interaction(mesh: Mesh, local=None, nonlocal_=None):
     """Lagrange matrix ``(..., N, N)`` of a local ``v(r_n)`` and/or nonlocal
     ``v(r_n, r_m)`` interaction, in MeV. A local ``v`` is in MeV; a nonlocal
-    one in MeV/fm, so that ``int v(r, r') u(r') dr'`` is in MeV."""
+    one in MeV/fm, so that ``int v(r, r') u(r') dr'`` is in MeV.
+
+    ``nonlocal_`` ends in an underscore because ``nonlocal`` is a Python
+    keyword (PEP 8's convention for such names)."""
     N = mesh.x.size
     V = jnp.zeros((N, N))
     if local is not None:
+        # diag(v(r_n)), for each leading index of `local`
         V = V + local[..., :, None] * jnp.eye(N)
     if nonlocal_ is not None:
+        # Gauss quadrature of <phi_n|V|phi_m>: a sqrt(w_n w_m) v(r_n, r_m)
         w = jnp.asarray(mesh.w)
         V = V + mesh.a * jnp.sqrt(jnp.outer(w, w)) * nonlocal_
     return V
@@ -177,29 +207,46 @@ def solve(mesh: Mesh, l, k2, M, V, H, Bc, is_open, weights=None):
     nch, N, a = l.shape[0], mesh.x.size, mesh.a
     b = jnp.asarray(mesh.b)
     r = a * mesh.x
-    eye = jnp.eye(nch)
-    diagonal = l[:, None] * (l[:, None] + 1) / r**2 - k2[:, None]
+
+    # A is assembled as (c, cp, n, m): channels lead, mesh points trail
+    delta_cc = jnp.eye(nch)
+    delta_cc_nm = delta_cc[:, :, None, None]
+    Bc_cc_nm = (delta_cc * Bc)[:, :, None, None]
+    # centrifugal barrier minus energy, per channel and mesh point: (nch, N)
+    l_c, k2_c = l[:, None], k2[:, None]
+    diagonal = l_c * (l_c + 1) / r**2 - k2_c
+    diagonal_nm = diagonal[:, None, :, None] * jnp.eye(N)
     A = (
-        M[:, :, None, None] * V
-        + eye[:, :, None, None] * (mesh.F / a**2)
-        - (eye * Bc)[:, :, None, None] * jnp.outer(b, b) / a**2
-        + eye[:, :, None, None] * (diagonal[:, None, :, None] * jnp.eye(N))
+        M[:, :, None, None] * V  # couplings M_cc' V_cc'
+        + delta_cc_nm * (mesh.F / a**2)  # kinetic energy and Bloch d/dr
+        - Bc_cc_nm * jnp.outer(b, b) / a**2  # Bloch -B_c/a at the surface
+        + delta_cc_nm * diagonal_nm
     )
+    # one (nch N) x (nch N) system with rows (c, n) and columns (cp, m)
     A = A.transpose(0, 2, 1, 3).reshape(nch * N, nch * N)
-    B = (eye[:, None, :] * (mesh.b / jnp.sqrt(a))[None, :, None]).reshape(nch * N, nch)
-    X = jnp.linalg.solve(A, B)
-    R = B.T @ X / a
+    # one right-hand side per channel: its surface values b_n / sqrt(a)
+    b_surface = (mesh.b / jnp.sqrt(a))[None, :, None]
+    B = (delta_cc[:, None, :] * b_surface).reshape(nch * N, nch)
+    X = jnp.linalg.solve(A, B)  # A^-1 B, kept for the wavefunctions
+    R = B.T @ X / a  # b^T A^-1 b / a^2
 
     # closed channels: unit H, zero H', so they sit in Z as identity rows
     Hp, Hm, Hpp, Hmp = jnp.where(is_open, H, jnp.array([1, 1, 0, 0])[:, None])
+    # K = diag(sqrt(k_c)), and 1 for closed channels
     K = jnp.sqrt(jnp.sqrt(jnp.where(is_open, k2, 1.0)))
     KRK = a * K[:, None] * R * K[None, :]
-    S = jnp.linalg.solve(jnp.diag(Hp) - KRK * Hpp, jnp.diag(Hm) - KRK * Hmp)
+    # Z_pm = diag(H^pm) - a K R K diag(H^pm'); the H' multiply columns cp
+    Z_plus = jnp.diag(Hp) - KRK * Hpp
+    Z_minus = jnp.diag(Hm) - KRK * Hmp
+    S = jnp.linalg.solve(Z_plus, Z_minus)
     S = S * (is_open[:, None] & is_open[None, :])
     if weights is None:
         return S
+    # u~'_c(a) = sqrt(k_c) (i/2) [w_c H^-'_c - (S w)_c H^+'_c], (nch, nw)
     du = K[:, None] * 0.5j * (Hmp[:, None] * weights - Hpp[:, None] * (S @ weights))
-    return S, (X @ du).T.reshape(-1, nch, N)
+    # c = A^-1 (b / sqrt a) u~'(a), rows (c, n), split to (nw, nch, N)
+    coefficients = X @ du
+    return S, coefficients.T.reshape(-1, nch, N)
 
 
 def integrate(mesh: Mesh, f):
@@ -217,15 +264,17 @@ def fourier_bessel(mesh: Mesh, l: int, f, k):
     r""":math:`\int_0^a j_l(k r)\, r^2 f(r)\,dr` at each ``k`` (host-side, numpy:
     not traced or differentiable)."""
     r = mesh.r
-    return mesh.a * (sc.spherical_jn(l, np.outer(k, r)) * r**2 * mesh.w) @ f
+    kr = np.outer(k, r)  # (Nk, N)
+    return mesh.a * (sc.spherical_jn(l, kr) * r**2 * mesh.w) @ f
 
 
 def fourier_bessel2(mesh: Mesh, l: int, f, k):
     r""":math:`(2/\pi) \iint j_l(k r)\, r^2 f(r, r')\, r'^2 j_l(k' r')\,dr\,dr'` on
     :math:`k \times k'` (host-side, numpy: not traced or differentiable)."""
     r = mesh.r
-    g = sc.spherical_jn(l, np.outer(k, r)) * r**2 * mesh.w
-    return (2 / np.pi) * mesh.a**2 * g @ f @ g.T
+    kr = np.outer(k, r)  # (Nk, N)
+    jl_quadrature = sc.spherical_jn(l, kr) * r**2 * mesh.w
+    return (2 / np.pi) * mesh.a**2 * jl_quadrature @ f @ jl_quadrature.T
 
 
 def laguerre(n: int, h: float):
@@ -233,12 +282,13 @@ def laguerre(n: int, h: float):
     weights, kinetic matrix (``-d^2/dr^2``, exact integrals, Baye Eqs.
     3.75-3.77) and overlap (Eq. 3.71) of the regularized basis."""
     x, w = np.polynomial.laguerre.laggauss(n)
-    i = np.arange(n)
-    sign = (-1.0) ** np.subtract.outer(i, i)
-    xn, xm = np.meshgrid(x, x, indexing="ij")
+    index = np.arange(n)
+    sign = (-1.0) ** np.subtract.outer(index, index)  # (-1)^(n - m)
+    x_n, x_m = np.meshgrid(x, x, indexing="ij")
+    # the off-diagonal formula divides by zero on the diagonal, set just after
     with np.errstate(divide="ignore", invalid="ignore"):
-        F = sign * (xn + xm) / np.sqrt(xn * xm) / (xn - xm) ** 2
+        F = sign * (x_n + x_m) / np.sqrt(x_n * x_m) / (x_n - x_m) ** 2
     F[np.diag_indices(n)] = -(x**2 - 2 * (2 * n + 1) * x - 4) / (12 * x**2)
-    F = (F - sign / (4 * np.sqrt(xn * xm))) / h**2
+    F = (F - sign / (4 * np.sqrt(x_n * x_m))) / h**2
     overlap = np.eye(n) + sign / np.sqrt(np.outer(x, x))
     return h * x, w, F, overlap

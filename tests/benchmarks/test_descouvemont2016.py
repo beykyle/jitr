@@ -159,8 +159,8 @@ class RotorCase:
         S = self.ws.smatrix(
             local=[(np.eye(self.ws.nch), diagonal), (self.geometry, coupling)]
         )
-        is_open = self.ws.open
-        self.S, self.open = np.asarray(S[:, 0]), np.asarray(is_open[:, 0])
+        is_open = self.ws.is_open
+        self.S, self.is_open = np.asarray(S[:, 0]), np.asarray(is_open[:, 0])
 
     def forms(self, r):
         d = self.d
@@ -174,7 +174,7 @@ class RotorCase:
         return -depth / (1 + x) + coulomb, -d["beta"] * d["R_coupling"] * dU
 
     def first_column(self, e):
-        n = int(self.open[e].sum())
+        n = int(self.is_open[e].sum())
         return np.abs(self.S[e, :n, 0]), np.angle(self.S[e, :n, 0]) / 2
 
     def integrate(self, e):
@@ -207,7 +207,7 @@ class RotorCase:
             method="DOP853",
         ).y[:, -1]
         u, du = y[: nch * nch].reshape(nch, nch), y[nch * nch :].reshape(nch, nch)
-        is_open = np.asarray(ws.open[e, 0])[active]
+        is_open = np.asarray(ws.is_open[e, 0])[active]
         H = np.asarray(ws.H[e, 0])[:, active]
         Bc = np.asarray(ws.Bc[e, 0])[active]
         k = np.sqrt(np.abs(k2))
@@ -267,7 +267,7 @@ def test_example4_alpha_c12_closed_channels():
     finer = RotorCase("ex4_alpha_c12", 11.0, 120, E)
     np.testing.assert_allclose(case.S, finer.S, atol=1e-6)
     for e in range(len(E)):
-        n = int(case.open[e].sum())
+        n = int(case.is_open[e].sum())
         np.testing.assert_allclose(case.S[e, :n, 0], case.integrate(e), atol=1e-6)
     near, far = (
         RotorCase("ex4_alpha_c12", 12.0, 110, E),

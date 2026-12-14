@@ -40,7 +40,8 @@ class Blocks(NamedTuple):
     """The channels of each J^pi block, padded to a common channel count.
 
     ``J`` and ``parity`` have shape ``(NB,)``; ``l``, ``j``, ``level`` and
-    ``active`` have shape ``(NB, nch)``. Padded slots are inactive, with
+    ``active`` have shape ``(NB, nch)``, indexed ``[block, c]``. Padded
+    channels are inactive, with
     ``l = 0`` and ``level = 0``; the workspace makes them decoupled closed
     channels, so they never change the active channels (``jax.vmap`` needs
     every block to have the same shape).
@@ -71,7 +72,7 @@ def jpi_blocks(levels, lmax, J=None, parity=None) -> Blocks:
     s2 = [doubled(level.s) for level in levels]
     I2 = [doubled(level.I) for level in levels]
     J2max = 2 * lmax + max(s2) + max(I2)
-    wanted = None if J is None else {doubled(x) for x in np.atleast_1d(J)}
+    wanted = None if J is None else {doubled(J_value) for J_value in np.atleast_1d(J)}
     found = []
     for J2 in range(J2max + 1):
         if wanted is not None and J2 not in wanted:
@@ -79,6 +80,7 @@ def jpi_blocks(levels, lmax, J=None, parity=None) -> Blocks:
         for pi in (1, -1):
             if parity is not None and pi != parity:
                 continue
+            # every (alpha, l, j) coupling to J with parity pi, l <= lmax
             channels = [
                 (alpha, l2 // 2, j2 / 2)
                 for alpha, level in enumerate(levels)
@@ -99,9 +101,9 @@ def jpi_blocks(levels, lmax, J=None, parity=None) -> Blocks:
     level = np.zeros((NB, nch), int)
     active = np.zeros((NB, nch), bool)
     for block, (_, _, channels) in enumerate(found):
-        for slot, (alpha, l_c, j_c) in enumerate(channels):
-            level[block, slot], l[block, slot], j[block, slot] = alpha, l_c, j_c
-            active[block, slot] = True
+        for c, (alpha, l_c, j_c) in enumerate(channels):
+            level[block, c], l[block, c], j[block, c] = alpha, l_c, j_c
+            active[block, c] = True
     return Blocks(
         J=np.array([J_b for J_b, _, _ in found]),
         parity=np.array([pi for _, pi, _ in found]),
@@ -116,7 +118,7 @@ def spin_orbit(blocks: Blocks, levels) -> np.ndarray:
     r"""``2 l.s = j(j+1) - l(l+1) - s(s+1)`` on the diagonal of each block.
 
     For a spin-1/2 projectile this is :math:`l\cdot\sigma`, the convention of
-    jitr's spin-orbit potentials. Padded (inactive) slots are 0.
+    jitr's spin-orbit potentials. Padded (inactive) channels are 0.
     """
     s = np.array([level.s for level in levels])[blocks.level]
     two_ls = blocks.j * (blocks.j + 1) - blocks.l * (blocks.l + 1) - s * (s + 1)
@@ -165,12 +167,14 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
     spins_I = np.array([level.I for level in levels])
     spins_s = np.array([level.s for level in levels])
     coupling = np.zeros(blocks.l.shape + blocks.l.shape[-1:])
+    # every (block, c, cp) with both channels active
     pairs = np.argwhere(blocks.active[:, :, None] & blocks.active[:, None, :])
-    for block, row, col in pairs:
-        alpha, alpha_p = blocks.level[block, row], blocks.level[block, col]
-        l, j = blocks.l[block, row], blocks.j[block, row]
-        lp, jp = blocks.l[block, col], blocks.j[block, col]
+    for block, c, cp in pairs:
+        alpha, alpha_p = blocks.level[block, c], blocks.level[block, cp]
+        l, j = blocks.l[block, c], blocks.j[block, c]
+        lp, jp = blocks.l[block, cp], blocks.j[block, cp]
         I, Ip, s, J = spins_I[alpha], spins_I[alpha_p], spins_s[alpha], blocks.J[block]
+        # the rotor changes neither the projectile nor the parity of l
         if spins_s[alpha_p] != s or (lp - l) % 2:
             continue
         geometry = (
@@ -181,10 +185,10 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
         )
         if geometry == 0:
             continue
-        # i^(l'-l) (-1)^(j'+I+J) (-1)^(l+s+j'+λ) (-1)^l (-1)^I
+        # i^(l'-l) (-1)^(j'+I+J) (-1)^(l+s+j'+lam) (-1)^l (-1)^I
         phase = (-1) ** round((lp - l) / 2 + jp + I + J + l + s + jp + lam + l + I)
         norm = hat(j) * hat(jp) * hat(l) * hat(lam) * hat(lp) * hat(I) * hat(Ip)
-        coupling[block, row, col] = phase * norm * geometry / np.sqrt(4 * np.pi)
+        coupling[block, c, cp] = phase * norm * geometry / np.sqrt(4 * np.pi)
     return coupling
 
 
@@ -202,19 +206,20 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
         ``(H, Bc, is_open)``: ``H`` of shape ``(NE, NB, 4, nch)`` holds
         ``(H+, H-, H+', H-')`` of open channels at ``rho = k a``, ``Bc`` of
         shape ``(NE, NB, nch)`` the closed-channel Bloch constants and
-        ``is_open`` the open mask. Inactive slots are closed with ``Bc = 0``.
+        ``is_open`` the open mask. Inactive channels are closed with ``Bc = 0``.
     """
     NE, nlev = k2.shape
     NB, nch = blocks.l.shape
-    # closed and inactive slots keep H = 0: rmatrix.solve masks them itself
+    # closed and inactive channels keep H = 0: rmatrix.solve masks them itself
     H = np.zeros((NE, NB, 4, nch), complex)
     Bc = np.zeros((NE, NB, nch))
     is_open = (k2[:, blocks.level] > 0) & blocks.active
     for alpha in range(nlev):
-        block_idx, slot_idx = np.nonzero(blocks.active & (blocks.level == alpha))
-        if block_idx.size == 0:
+        # the (block, c) of every channel of level alpha
+        block_of, c_of = np.nonzero(blocks.active & (blocks.level == alpha))
+        if block_of.size == 0:
             continue
-        l_values = blocks.l[block_idx, slot_idx]
+        l_values = blocks.l[block_of, c_of]
         for energy in range(NE):
             k = np.sqrt(abs(k2[energy, alpha]))
             eta_e = eta[energy, alpha]
@@ -236,7 +241,7 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
                         "lmax is far above k a (the irregular G_l grows like "
                         "(2l)!/(k a)^l); lower lmax towards k a + a few"
                     )
-                H[energy, block_idx, :, slot_idx] = table[:, l_values].T
+                H[energy, block_of, :, c_of] = table[:, l_values].T
             else:
                 # one Whittaker log-derivative per distinct l
                 distinct, where = np.unique(l_values, return_inverse=True)
@@ -246,5 +251,5 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
                         for l in distinct
                     ]
                 )
-                Bc[energy, block_idx, slot_idx] = log_derivative[where]
+                Bc[energy, block_of, c_of] = log_derivative[where]
     return H, Bc, is_open

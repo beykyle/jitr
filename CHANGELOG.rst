@@ -43,7 +43,10 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``xs_per_energy`` gives different angles at each energy and compiles once.
   ``quasielastic_pn.Workspace`` gains ``at_angles`` and integrated-only
   results.
-* ``coupled.Workspace.smatrix`` returns ``S``; the open mask is ``ws.open``.
+* ``coupled.Workspace.smatrix`` returns ``S``; the open mask is ``ws.is_open``.
+  The channel radius is ``channel_radius_fm``, as in the other workspaces.
+  ``rmatrix`` documents how to ``jax.vmap`` a solve; the core modules share
+  one notation (``docs/advanced-users.md``).
   ``channel(c)`` returns views of the parent's arrays.
 * ``Reaction.to_lab_frame`` and ``to_cm_frame`` take ``Ecm`` (and ``Q``) by
   keyword, so v3 calls that passed ``Elab`` positionally fail loudly.

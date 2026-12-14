@@ -183,7 +183,7 @@ def test_closed_channel_rows_vanish_below_threshold():
     g = lambda w: np.exp(-((r / w) ** 2))  # noqa: E731
     diag = [(np.diag([1.0, 0.0]), -6 * g(2.1)), (np.diag([0.0, 1.0]), -4.5 * g(2.6))]
     off = [(np.array([[0.0, 1.0], [1.0, 0.0]]), -1.25 * g(2.3))]
-    S, is_open = ws.smatrix(local=diag + off), ws.open
+    S, is_open = ws.smatrix(local=diag + off), ws.is_open
     S0 = ws.smatrix(local=diag)
     S, S0 = np.asarray(S[:, 0]), np.asarray(S0[:, 0])
     below = E < 1.0

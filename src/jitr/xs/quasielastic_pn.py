@@ -12,8 +12,9 @@ a 0+ target holds one proton and one neutron channel with the same ``(l, j)``:
 :meth:`Workspace.cc` solves these coupled channels exactly; the (p,n) element
 ``S_np`` of each block's flux-normalized S-matrix gives the observables.
 :meth:`Workspace.dwba` treats :math:`U_1` to first order: with proton and
-neutron distorted waves ``u_p``, ``u_n`` (unit incoming amplitude, outgoing
-boundary conditions, no complex conjugation),
+neutron distorted waves ``u_p``, ``u_n`` normalized as
+:math:`u \to (i/2)[H^- - S H^+]` outside the potential (so ``u = F_l``
+without one) and without complex conjugation,
 
 .. math::
     T = \int u_p U_1 u_n \, dr, \qquad
@@ -135,17 +136,17 @@ class Workspace:
         self.kinematics_exit = kinematics_exit
         self.lmax = lmax
         level = Level(0, 1, 0.5)
-        kin = (kinematics_entrance, kinematics_exit)
-        k, mu, eta = (
-            np.stack(
-                [
-                    np.broadcast_to(getattr(x, q), np.shape(kinematics_entrance.k))
-                    for x in kin
-                ],
-                axis=-1,
-            ).reshape(-1, 2)
-            for q in ("k", "mu", "eta")
-        )
+        energy_shape = np.shape(kinematics_entrance.k)
+
+        def by_channel(name):
+            """(NE, 2): the proton and neutron values of a kinematic field."""
+            values = [
+                np.broadcast_to(getattr(kinematics, name), energy_shape)
+                for kinematics in (kinematics_entrance, kinematics_exit)
+            ]
+            return np.stack(values, axis=-1).reshape(-1, 2)
+
+        k, mu, eta = by_channel("k"), by_channel("mu"), by_channel("eta")
         # CC: one two-channel (p, n) block per J^pi; DWBA: its one-channel slices
         self.lane = coupled.Workspace(
             channel_radius_fm,
@@ -158,13 +159,14 @@ class Workspace:
             batch_size=batch_size,
         )
         self.p, self.n = self.lane.channel(PROTON), self.lane.channel(NEUTRON)
-        b = self.p.blocks
-        self.l, self.j = b.l[:, 0], b.j[:, 0]
-        self.ls = spin_orbit(b, [level])  # (NB, 1, 1): l.sigma of each block
+        blocks = self.p.blocks
+        self.l, self.j = blocks.l[:, 0], blocks.j[:, 0]
+        self.ls = spin_orbit(blocks, [level])  # (NB, 1, 1): l.sigma of each block
         self.k, self.mu, self.eta = k, mu, eta
-        self.born = (
-            -4j * np.sqrt(mu[:, 0] * mu[:, 1]) / (HBARC**2 * np.sqrt(k[:, 0] * k[:, 1]))
-        )
+        # S_np = born T, the first-order term of the module docstring
+        k_p, k_n = k[:, PROTON], k[:, NEUTRON]
+        mu_p, mu_n = mu[:, PROTON], mu[:, NEUTRON]
+        self.born = -4j * np.sqrt(mu_p * mu_n) / (HBARC**2 * np.sqrt(k_p * k_n))
         self._transition = amplitudes.Transition(self.lane, PROTON, NEUTRON, angles)
 
     @property
@@ -174,9 +176,9 @@ class Workspace:
 
     def at_angles(self, angles) -> Workspace:
         """The same workspace at other angles, sharing the solvers."""
-        ws = copy.copy(self)
-        ws._transition = self._transition.at_angles(angles)
-        return ws
+        workspace = copy.copy(self)
+        workspace._transition = self._transition.at_angles(angles)
+        return workspace
 
     @property
     def r(self):
@@ -218,70 +220,75 @@ class Workspace:
             )
         U1 = U1 or Potential()
         terms = {}
-        for name in (
-            "central",
-            "spin_orbit",
-            "nonlocal_central",
-            "nonlocal_spin_orbit",
-        ):
-            given, p, n = getattr(U1, name), getattr(Up, name), getattr(Un, name)
-            if given is None and (p is not None or n is not None):
-                given = -(
-                    (0 if n is None else n) - (0 if p is None else p)
-                ) * isovector_factor(self.reaction)
+        for name in fields:
+            given = getattr(U1, name)
+            proton, neutron = getattr(Up, name), getattr(Un, name)
+            if given is None and (proton is not None or neutron is not None):
+                difference = (0 if neutron is None else neutron) - (
+                    0 if proton is None else proton
+                )
+                given = -difference * isovector_factor(self.reaction)
             terms[name] = given
         return Potential(**terms)
 
     def smatrix(self, Up: Potential, Un: Potential, U1: Potential | None = None):
         """Coupled-channels S-matrix ``(NE, NB, 2, 2)``, channels ``(p, n)``."""
         U1 = self.transition(Up, Un, U1)
-        P, N, X = (
-            np.diag([1.0, 0.0]),
-            np.diag([0.0, 1.0]),
-            np.array([[0.0, 1.0], [1.0, 0.0]]),
-        )
+        # couplings in the (p, n) channel basis
+        proton_only = np.diag([1.0, 0.0])
+        neutron_only = np.diag([0.0, 1.0])
+        exchange = np.array([[0.0, 1.0], [1.0, 0.0]])
         local, nonlocal_ = [], []
         for potential, C in (
-            (Up, P),
-            (Un._replace(coulomb=None), N),
-            (U1._replace(coulomb=None), X),
+            (Up, proton_only),
+            (Un._replace(coulomb=None), neutron_only),
+            (U1._replace(coulomb=None), exchange),
         ):
-            lo, nl = potential_terms(potential, C, self.ls)
-            local += lo
-            nonlocal_ += nl
+            local_terms, nonlocal_terms = potential_terms(potential, C, self.ls)
+            local += local_terms
+            nonlocal_ += nonlocal_terms
         return self.lane.smatrix(local, nonlocal_)
 
     def tmatrix(self, Up: Potential, Un: Potential, U1: Potential | None = None):
         r"""DWBA ``(T, Sp, Sn)``, each ``(NE, NB)``: the transition amplitude
         :math:`\int u_p U_1 u_n\,dr` (MeV fm) and the elastic S of each particle."""
         U1 = self.transition(Up, Un, U1)
-        one = np.ones((1, 1))
-        Sp, up, _ = self.p.wavefunctions(
-            *potential_terms(Up, one, self.ls), weights=one
+        unit = np.ones((1, 1))  # one channel, one unit incoming wave
+        Sp, u_p, _ = self.p.wavefunctions(
+            *potential_terms(Up, unit, self.ls), weights=unit
         )
-        Sn, un, _ = self.n.wavefunctions(
-            *potential_terms(Un._replace(coulomb=None), one, self.ls), weights=one
+        Sn, u_n, _ = self.n.wavefunctions(
+            *potential_terms(Un._replace(coulomb=None), unit, self.ls), weights=unit
         )
-        m = self.p.mesh
+        mesh = self.p.mesh
         # expansion coefficients c = u~ sqrt(a w), so T = c_p^T V1 c_n with V1
-        # the same Lagrange matrix the solver uses (∫ u_p U1 u_n dr)
-        scale = jnp.sqrt(m.a * m.w)
-        cp, cn = up[:, :, 0, 0] * scale, un[:, :, 0, 0] * scale  # (NE, NB, N)
-        NE, lmax = cp.shape[0], int(self.l.max())
-        T = jnp.zeros(cp.shape[:2], complex)
-        for v, C, is_nonlocal in (
+        # the same Lagrange matrix the solver uses (int u_p U1 u_n dr)
+        scale = jnp.sqrt(mesh.a * mesh.w)
+        coeff_p = u_p[:, :, 0, 0] * scale  # (NE, NB, N)
+        coeff_n = u_n[:, :, 0, 0] * scale
+        NE, lmax = coeff_p.shape[0], int(self.l.max())
+        ls = self.ls[:, 0, 0]  # (NB,)
+        T = jnp.zeros(coeff_p.shape[:2], complex)
+        for form, C, is_nonlocal in (
             (U1.central, 1.0, False),
-            (U1.spin_orbit, self.ls[:, 0, 0], False),
+            (U1.spin_orbit, ls, False),
             (U1.nonlocal_central, 1.0, True),
-            (U1.nonlocal_spin_orbit, self.ls[:, 0, 0], True),
+            (U1.nonlocal_spin_orbit, ls, True),
         ):
-            if v is None:
+            if form is None:
                 continue
-            v = promote(v, is_nonlocal, NE, lmax, m.x.size)  # (L, NE or 1, N[, N])
-            v = jnp.swapaxes(v[self.l] if v.shape[0] > 1 else v, 0, 1)
-            V = rmatrix.interaction(m, **{"nonlocal_" if is_nonlocal else "local": v})
-            T = T + C * jnp.einsum("ebn,ebnm,ebm->eb", cp, V, cn)
-        # flux-normalized waves are k^{-1/2} times unit-amplitude ones
+            form = promote(form, is_nonlocal, NE, lmax, mesh.x.size)
+            # (L, NE or 1, N[, N]) -> (NE or 1, NB or 1, N[, N]): the form of
+            # each block's l if it depends on l
+            by_l = form.shape[0] > 1
+            form = jnp.swapaxes(form[self.l] if by_l else form, 0, 1)
+            if is_nonlocal:
+                V = rmatrix.interaction(mesh, nonlocal_=form)
+            else:
+                V = rmatrix.interaction(mesh, local=form)
+            # c_p^T V c_n per (energy e, block b), over mesh points n, m
+            T = T + C * jnp.einsum("ebn,ebnm,ebm->eb", coeff_p, V, coeff_n)
+        # flux-normalized waves are k^{-1/2} times the F-normalized ones
         T = jnp.sqrt(self.k[:, :1] * self.k[:, 1:]) * T
         return T, Sp[:, :, 0, 0], Sn[:, :, 0, 0]
 

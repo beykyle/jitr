@@ -124,9 +124,9 @@ class Workspace:
     def at_angles(self, angles) -> Workspace:
         """The same workspace at other angles. The solver, its mesh and
         asymptotics are shared, so this is much cheaper than a new workspace."""
-        ws = copy.copy(self)
-        ws._transition = self._transition.at_angles(angles)
-        return ws
+        workspace = copy.copy(self)
+        workspace._transition = self._transition.at_angles(angles)
+        return workspace
 
     @property
     def r(self):
@@ -175,28 +175,36 @@ class Workspace:
         array reuses one compiled function."""
         if len(angles) != S.shape[0]:
             raise ValueError("pass one angle array per energy")
-        angles = [np.atleast_1d(np.asarray(a, float)) for a in angles]
-        if any(a.size == 0 for a in angles):
+        angles = [np.atleast_1d(np.asarray(theta, float)) for theta in angles]
+        if any(theta.size == 0 for theta in angles):
             raise ValueError("every energy needs at least one angle")
-        n = max(a.size for a in angles)
-        padded = [np.pad(a, (0, n - a.size), mode="edge") for a in angles]
-        per_energy = [
-            (
-                self._transition.tables_at(a, slice(e, e + 1)),
-                amplitudes.integral_weights(self.solver, 0, slice(e, e + 1)),
-                self._rutherford(a, slice(e, e + 1)),
-            )
-            for e, a in enumerate(padded)
+        # pad by repeating the last angle, so every energy has Ntheta angles
+        Ntheta = max(theta.size for theta in angles)
+        padded = [
+            np.pad(theta, (0, Ntheta - theta.size), mode="edge") for theta in angles
         ]
-        tables, weights, rutherford = jax.tree.map(lambda *x: jnp.stack(x), *per_energy)
+        per_energy = []
+        for energy, theta in enumerate(padded):
+            one_energy = slice(energy, energy + 1)
+            per_energy.append(
+                (
+                    self._transition.tables_at(theta, one_energy),
+                    amplitudes.integral_weights(self.solver, 0, one_energy),
+                    self._rutherford(theta, one_energy),
+                )
+            )
+        # stack each table along a new leading energy axis, for the vmap
+        stacked = jax.tree.map(lambda *x: jnp.stack(x), *per_energy)
+        tables, weights, rutherford = stacked
         xs = _elastic_xs_per_energy(
             S[:, None], tables, weights, rutherford, self.s == 0.5
         )
         out = []
-        for e, a in enumerate(angles):
-            row = jax.tree.map(lambda x, e=e: x[e], xs)
+        for energy, theta in enumerate(angles):
+            row = jax.tree.map(lambda x, energy=energy: x[energy], xs)
+            # drop the padding angles again
             trimmed = {
-                name: getattr(row, name)[..., : a.size]
+                name: getattr(row, name)[..., : theta.size]
                 for name in _ANGULAR
                 if getattr(row, name) is not None
             }
@@ -215,8 +223,10 @@ class Workspace:
         S = S[:, :, 0, 0]
         if self.s == 0:
             return S[:, np.argsort(l)]
+        # column 0 for j = l + 1/2, column 1 for j = l - 1/2
+        j_column = (j < l).astype(int)
         out = jnp.ones((S.shape[0], self.lmax + 1, 2), S.dtype)
-        return out.at[:, l, (j < l).astype(int)].set(S)
+        return out.at[:, l, j_column].set(S)
 
     def rutherford(self, angles=None):
         """Rutherford cross section (mb/sr), ``(NE, Ntheta)``, at ``angles``
@@ -230,8 +240,9 @@ class Workspace:
         eta = self.eta[energies]
         if angles is None or not np.any(eta):
             return None
-        sin2 = np.sin(np.asarray(angles) / 2) ** 2
-        return 10 * (eta[:, None] / (2 * self.k[energies, None] * sin2)) ** 2
+        # (eta / (2 k sin^2(theta/2)))^2 in fm^2, times 10 for mb
+        sin2_half = np.sin(np.asarray(angles) / 2) ** 2
+        return 10 * (eta[:, None] / (2 * self.k[energies, None] * sin2_half)) ** 2
 
 
 def _elastic_xs_impl(S, tables, weights, rutherford, spin_half) -> ElasticXS:
