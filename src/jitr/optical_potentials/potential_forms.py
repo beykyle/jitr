@@ -107,6 +107,36 @@ def woods_saxon_prime_safe(r: ArrayOrScalar, R: float, a: float) -> ArrayOrScala
     return _real(xp.where(x <= MAX_ARG, -e / (a * (1 + e) ** 2), 0.0))
 
 
+def woods_saxon_central(
+    r: ArrayOrScalar,
+    V: float,
+    Rv: float,
+    av: float,
+    W: complex,
+    Rw: float,
+    aw: float,
+    D: complex,
+    Rd: float,
+    ad: float,
+) -> PotentialArray:
+    r"""The central form shared by the global optical potentials,
+
+    .. math::
+
+        U(r) = -V f(r; R_v, a_v) - W f(r; R_w, a_w)
+               + 4 a_d D \frac{d}{dr} f(r; R_d, a_d),
+
+    with ``f`` the Woods-Saxon shape. ``V`` is the real volume depth; ``W``
+    and ``D`` are complex depths, so a purely absorptive term is passed as
+    ``1j * W`` and a dispersive correction as its real part. Since
+    ``df/dr < 0``, a positive ``Im D`` absorbs, peaked at the surface.
+    """
+    volume = V * woods_saxon_safe(r, Rv, av) + W * woods_saxon_safe(r, Rw, aw)
+    # -4 a_d f'(r) is the surface-peaked shape, normalized to 1 at r = R_d
+    surface = -4 * ad * D * woods_saxon_prime_safe(r, Rd, ad)
+    return _complex(-volume - surface)
+
+
 def thomas_safe(r: ArrayOrScalar, R: float, a: float) -> ArrayOrScalar:
     """Evaluate the Thomas spin-orbit shape without overflow issues."""
     return _real(woods_saxon_prime_safe(r, R, a) / r)
@@ -158,6 +188,12 @@ def coulomb_charged_sphere(r: ArrayOrScalar, zz: float, r_c: float) -> ArrayOrSc
     if zz == 0:
         return _real(0.0 * r)
     return _real(zz * ALPHA * HBARC * regular_inverse_r(r, r_c))
+
+
+def coulomb_correction(Zz: float, RC: float) -> float:
+    """Coulomb correction ``6 Zz e^2 / (5 RC)`` in MeV to the energy at which
+    a proton potential's depths are evaluated (Zz the product of charges)."""
+    return 6.0 * Zz * ALPHA * HBARC / (5 * RC)
 
 
 def regular_inverse_r(r: ArrayOrScalar, r_c: float) -> ArrayOrScalar:

@@ -17,15 +17,14 @@ from scipy.special import exp1, expi
 
 from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..reactions.reaction import Reaction
-from ..utils.constants import ALPHA, HBARC
 from ..utils.kinematics import ChannelKinematics
 from .omp import SingleChannelOpticalModel, energy_grid
 from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
+    coulomb_correction,
     thomas_safe,
-    woods_saxon_prime_safe,
-    woods_saxon_safe,
+    woods_saxon_central,
 )
 
 PARAM_NAMES: tuple[str, ...] = (
@@ -98,11 +97,10 @@ def central(
         Complex central potential evaluated on ``r``.
     """
 
-    volume = V * woods_saxon_safe(r, R, a)
-    imag_volume = (Delta_Vv + 1j * Wv) * woods_saxon_safe(r, Rw, aw)
-    imag_surface = -(4 * ad * (Delta_Vs + 1j * Ws)) * woods_saxon_prime_safe(r, Rd, ad)
-    result = -volume - imag_volume - imag_surface
-    return _complex(result)
+    # the dispersive corrections are the real parts of the absorptive terms
+    return woods_saxon_central(
+        r, V, R, a, Delta_Vv + 1j * Wv, Rw, aw, Delta_Vs + 1j * Ws, Rd, ad
+    )
 
 
 def spin_orbit(
@@ -381,20 +379,6 @@ def calculate_params(
     coulomb_params = (float(Z * Zp), RC)
 
     return central_params, spin_orbit_params, coulomb_params
-
-
-def coulomb_correction(Zz: int, RC: float) -> float:
-    r"""Return the proton Coulomb energy correction.
-
-    Args:
-        Zz: Product of projectile and target charge numbers.
-        RC: Coulomb radius in fm.
-
-    Returns:
-        Coulomb energy correction in MeV.
-    """
-
-    return 6.0 * Zz * ALPHA * HBARC / (5 * RC)
 
 
 def delta_Vs_analytic(

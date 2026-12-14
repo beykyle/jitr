@@ -8,6 +8,7 @@ import functools
 import numpy as np
 
 from .._types import ArrayOrScalar, PotentialArray
+from ..data import data_dir
 from ..reactions import reaction
 from ..utils import kinematics
 from ..utils.constants import WAVENUMBER_PION
@@ -16,8 +17,7 @@ from .potential_forms import (
     _xp,
     coulomb_charged_sphere,
     thomas_safe,
-    woods_saxon_prime_safe,
-    woods_saxon_safe,
+    woods_saxon_central,
 )
 
 
@@ -98,6 +98,20 @@ class SingleChannelOpticalModel:
         return self.evaluate(rgrid, reaction, kinematics, *params)
 
 
+def posterior_samples(directory: str, count: int, load) -> np.ndarray:
+    """Parameter samples ``data_dir/directory/{0..count-1}/parameters.json``,
+    one row each, read by ``load(path)`` (a model's ``Global``)."""
+    paths = (data_dir / directory / str(i) / "parameters.json" for i in range(count))
+    return np.array([list(load(path).params.values()) for path in paths])
+
+
+def posterior_directory(model: str, posterior: str) -> str:
+    """``f"{model}Federal"`` or ``f"{model}Democratic"`` from a posterior name."""
+    if posterior not in ("federal", "democratic"):
+        raise ValueError("posterior must be either 'federal' or 'democratic'")
+    return model + posterior.capitalize()
+
+
 def central(
     r: ArrayOrScalar,
     Vv: float,
@@ -112,13 +126,7 @@ def central(
     ad: float,
 ) -> PotentialArray:
     """Evaluate the default Woods-Saxon central potential."""
-    result = (
-        -Vv * woods_saxon_safe(r, Rv, av)
-        - 1j * Wv * woods_saxon_safe(r, Rw, aw)
-        - (-4 * ad) * Vd * woods_saxon_prime_safe(r, Rd, ad)
-        - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
-    )
-    return _complex(result)
+    return woods_saxon_central(r, Vv, Rv, av, 1j * Wv, Rw, aw, Vd + 1j * Wd, Rd, ad)
 
 
 def spin_orbit(

@@ -17,15 +17,19 @@ import numpy as np
 from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions.reaction import Reaction
-from ..utils.constants import ALPHA, HBARC
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, energy_grid
+from .omp import (
+    SingleChannelOpticalModel,
+    energy_grid,
+    posterior_directory,
+    posterior_samples,
+)
 from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
+    coulomb_correction,
     thomas_safe,
-    woods_saxon_prime_safe,
-    woods_saxon_safe,
+    woods_saxon_central,
 )
 
 NUM_POSTERIOR_SAMPLES = 208
@@ -74,18 +78,8 @@ def get_samples(posterior: str = "federal") -> np.ndarray:
         An array of shape ``(NUM_POSTERIOR_SAMPLES, num_params)`` containing
         the posterior samples, ordered according to :func:`get_param_names`.
     """
-    if posterior == "federal":
-        directory = "CHUQFederal"
-    elif posterior == "democratic":
-        directory = "CHUQDemocratic"
-    else:
-        raise ValueError("posterior must be either 'federal' or 'democratic'")
-
-    return np.array(
-        [
-            list(Global(data_dir / f"{directory}/{i}/parameters.json").params.values())
-            for i in range(NUM_POSTERIOR_SAMPLES)
-        ]
+    return posterior_samples(
+        posterior_directory("CHUQ", posterior), NUM_POSTERIOR_SAMPLES, Global
     )
 
 
@@ -113,11 +107,8 @@ def central(
         Rd: The radius of the imaginary potential.
         ad: The diffuseness of the imaginary potential.
     """
-    volume = V * woods_saxon_safe(r, Rv, av)
-    imag_volume = 1j * W * woods_saxon_safe(r, Rd, ad)
-    surface = -(4j * ad * Wd) * woods_saxon_prime_safe(r, Rd, ad)
-    result = -volume - imag_volume - surface
-    return _complex(result)
+    # the imaginary volume and surface terms share one geometry
+    return woods_saxon_central(r, V, Rv, av, 1j * W, Rd, ad, 1j * Wd, Rd, ad)
 
 
 def spin_orbit(
@@ -204,7 +195,7 @@ def calculate_params(
     RC = rc * A ** (1 / 3) + rc_0
 
     # Coulomb correction
-    Ec = coulomb_correction(A, Z, RC) if is_proton else 0.0
+    Ec = coulomb_correction(Z, RC) if is_proton else 0.0
     delta_E = Elab - Ec
 
     # Real central depths (Eq. A4)
@@ -221,13 +212,6 @@ def calculate_params(
     return central_params, spin_orbit_params, coulomb_params
 
 
-def coulomb_correction(A: int, Z: int, RC: float) -> float:
-    r"""
-    Coulomb correction for proton energy
-    """
-    return 6.0 * Z * ALPHA * HBARC / (5 * RC)
-
-
 class Global:
     r"""Global optical potential in CHUQ form."""
 
@@ -239,9 +223,7 @@ class Global:
                 original CH89 frequentist parameter set.
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/CH89_default.json"
-            )
+            param_fpath = data_dir / "CH89_default.json"
 
         self.params = OrderedDict()
 

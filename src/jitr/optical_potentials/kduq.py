@@ -18,13 +18,17 @@ from ..data import data_dir
 from ..reactions.reaction import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, energy_grid
+from .omp import (
+    SingleChannelOpticalModel,
+    energy_grid,
+    posterior_directory,
+    posterior_samples,
+)
 from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
     thomas_safe,
-    woods_saxon_prime_safe,
-    woods_saxon_safe,
+    woods_saxon_central,
 )
 
 NUM_POSTERIOR_SAMPLES = 416
@@ -79,22 +83,10 @@ def get_samples(projectile: tuple[int, int], posterior: str = "federal") -> np.n
         An array of shape ``(NUM_POSTERIOR_SAMPLES, num_params)`` containing
         the posterior samples for the given projectile.
     """
-    if posterior == "federal":
-        directory = "KDUQFederal"
-    elif posterior == "democratic":
-        directory = "KDUQDemocratic"
-    else:
-        raise ValueError("posterior must be either 'federal' or 'democratic'")
-
-    return np.array(
-        [
-            list(
-                Global(
-                    projectile, data_dir / f"{directory}/{i}/parameters.json"
-                ).params.values()
-            )
-            for i in range(NUM_POSTERIOR_SAMPLES)
-        ]
+    return posterior_samples(
+        posterior_directory("KDUQ", posterior),
+        NUM_POSTERIOR_SAMPLES,
+        lambda path: Global(projectile, path),
     )
 
 
@@ -169,12 +161,7 @@ def central(
         Rd: The imaginary surface radius parameter.
         ad: The imaginary surface diffuseness parameter.
     """
-    result = (
-        -Vv * woods_saxon_safe(r, Rv, av)
-        - 1j * Wv * woods_saxon_safe(r, Rwv, awv)
-        - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
-    )
-    return _complex(result)
+    return woods_saxon_central(r, Vv, Rv, av, 1j * Wv, Rwv, awv, 1j * Wd, Rd, ad)
 
 
 def spin_orbit(
@@ -220,9 +207,7 @@ class Global:
                 parameter set from Koning and Delaroche (2003).
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/KD_default.json"
-            )
+            param_fpath = data_dir / "KD_default.json"
 
         if projectile == (1, 0):
             tag = "_n"

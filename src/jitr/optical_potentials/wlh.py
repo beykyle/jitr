@@ -18,13 +18,12 @@ from ..data import data_dir
 from ..reactions import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, energy_grid
+from .omp import SingleChannelOpticalModel, energy_grid, posterior_samples
 from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
     thomas_safe,
-    woods_saxon_prime_safe,
-    woods_saxon_safe,
+    woods_saxon_central,
 )
 
 NUM_POSTERIOR_SAMPLES = 1000
@@ -47,15 +46,8 @@ def get_samples(projectile: tuple[int, int]) -> np.ndarray:
         projectile: tuple (A, Z) of the projectile. Should be (1, 0) for
             neutron and (1, 1) for proton.
     """
-    return np.array(
-        [
-            list(
-                Global(
-                    projectile, data_dir / f"WLHSamples/{i}/parameters.json"
-                ).params.values()
-            )
-            for i in range(NUM_POSTERIOR_SAMPLES)
-        ]
+    return posterior_samples(
+        "WLHSamples", NUM_POSTERIOR_SAMPLES, lambda path: Global(projectile, path)
     )
 
 
@@ -104,12 +96,7 @@ def central(
         Rd: Imaginary surface potential radius parameter.
         ad: Imaginary surface potential diffuseness parameter.
     """
-    result = (
-        -Uv * woods_saxon_safe(r, Rv, av)
-        - 1j * Uw * woods_saxon_safe(r, Rw, aw)
-        - 1j * (-4 * ad) * Ud * woods_saxon_prime_safe(r, Rd, ad)
-    )
-    return _complex(result)
+    return woods_saxon_central(r, Uv, Rv, av, 1j * Uw, Rw, aw, 1j * Ud, Rd, ad)
 
 
 class Global:
@@ -123,9 +110,7 @@ class Global:
                 Defaults to ``data/WLH_mean.json``.
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/WLH_mean.json"
-            )
+            param_fpath = data_dir / "WLH_mean.json"
 
         if projectile == (1, 0):
             tag = "_n"
