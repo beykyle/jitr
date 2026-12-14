@@ -178,3 +178,6 @@ __version__.py
 # Bauge (2001) Fig. 7 reproduction: kept locally, not distributed
 examples/notebooks/jlmb_pn_bauge_fig7.ipynb
 examples/notebooks/bauge2001_fig7_digitized.json
+
+# alpha + 48Ca discrete-ambiguity notebook: kept locally, not distributed
+examples/notebooks/alpha_ca48_ambiguity.ipynb
