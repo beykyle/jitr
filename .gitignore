@@ -174,3 +174,7 @@ cython_debug/
 
 ## scm versioning
 __version__.py
+
+# Bauge (2001) Fig. 7 reproduction: kept locally, not distributed
+examples/notebooks/jlmb_pn_bauge_fig7.ipynb
+examples/notebooks/bauge2001_fig7_digitized.json
