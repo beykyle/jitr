@@ -6,6 +6,8 @@ import json
 import re
 from pathlib import Path
 
+import numpy as np
+
 # ECIS fixed-width floats with D exponents; fields can abut (2.00000D+00-9.77522D-03)
 ECIS_FLOAT = re.compile(r"[-+]?\d+\.\d+D[-+]\d+")
 # ECIS observable code for the analyzing power ("asym. or it11") of spin 1/2
@@ -84,6 +86,50 @@ def read_ecis_ay(lines: list[str]) -> list[tuple[float, float]]:
     if not rows:
         raise ValueError("no analyzing-power rows (code -2) in the ECIS angular file")
     return rows
+
+
+DECK_FLOAT = re.compile(r"[-+]?\d*\.\d+(?:[EeDd][-+]?\d+)?")
+ECIS_BLOCK = re.compile(r"^\s+1\s+1\s+0\s+(\d+)\s+0\s+0\s+0\s+(-?1)")
+
+
+def read_ecis_potential(lines: list[str]) -> dict[int, dict]:
+    """The potential blocks of an ECIS input deck (``ecisinc.inp``).
+
+    Each block opens with ``1 1 0 k 0 0 0 t ...``: ``k`` numbers the term
+    (1 real central, 2 imaginary central, 5 real and 6 imaginary
+    spin-orbit, 7 Coulomb) and ``t = 1`` marks a tabulated form. Tabulated
+    blocks give ``{"scale", "r", "form"}`` (the potential is ``scale * form``,
+    positive = attractive, as ECIS reads it); the others give their
+    parameter line, ``{"params"}`` (block 7: ``Z_target, r_c``).
+    """
+    blocks: dict[int, dict] = {}
+    i = 0
+    while i < len(lines):
+        match = ECIS_BLOCK.match(lines[i])
+        if not match:
+            i += 1
+            continue
+        k, tabulated = int(match.group(1)), match.group(2) == "1"
+        numbers = [float(v.replace("D", "E")) for v in DECK_FLOAT.findall(lines[i + 1])]
+        if not tabulated:
+            blocks[k] = {"params": numbers}
+            i += 2
+            continue
+        values: list[float] = []
+        i += 2
+        while True:
+            values += [float(v.replace("D", "E")) for v in DECK_FLOAT.findall(lines[i])]
+            i += 1
+            if lines[i - 1].rstrip().endswith("last"):
+                break
+        blocks[k] = {
+            "scale": numbers[0],
+            "r": np.asarray(values[0::2]),
+            "form": np.asarray(values[1::2]),
+        }
+    if 1 not in blocks:
+        raise ValueError("no tabulated central potential in the ECIS deck")
+    return blocks
 
 
 def attach_ay(

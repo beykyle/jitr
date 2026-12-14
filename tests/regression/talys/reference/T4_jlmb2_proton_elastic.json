@@ -31,6 +31,10 @@
     "folding_widths_fm": {
       "real": 1.25,
       "imag": 1.35
+    },
+    "talys_conventions": {
+      "density_grid_shift_fm": -0.01,
+      "coulomb_uniform_sphere_r0_fm": 1.21618
     }
   },
   "matching": {
@@ -40,12 +44,12 @@
   },
   "tolerances": {
     "dsdo_mb_per_sr": {
-      "rtol": 0.02,
-      "atol": 1.0
+      "rtol": 0.01,
+      "atol": 1e-06
     },
     "Ay": {
       "rtol": 0.0,
-      "atol": 0.01
+      "atol": 0.005
     }
   },
   "reference_run": {
@@ -66,5 +70,6 @@
     "ay_file": "incident.ang",
     "min_angle_deg": 1.0,
     "ecis_input": "ecisinc.inp"
-  }
+  },
+  "tolerance_notes": "Matches TALYS when the JSON's talys_conventions are reproduced: TALYS's JLM folding (momjlmecis.f, r(i)=(i-0.1)*dx) integrates the density tabulated at r_i at r_i - 0.01 fm, which raises the folded potential by 1-2% beyond 6 fm; without the shift jitr differs by ~3.7% in dsdo and 0.036 in Ay for neutrons (test_talys_conventions_explain_the_gap). TALYS's own tabulated potential (ecisinc.inp) through jitr's solver agrees to <0.5% (test_ecis_potential_through_jitr_solver), so the solver and kinematics are not the cause. The remaining difference is the spin-orbit form (Scheerbaum, ~9% shape difference from TALYS's table, observables insensitive to it) and interpolation of the 0.1 fm table. For protons ECIS also uses a uniform-sphere Coulomb potential (r_c = 1.21618 A^1/3 fm) where jitr folds the proton density; the two TALYS choices partly cancel, so jitr's default agrees to ~0.7% while either alone gives ~3%. Observed with conventions: dsdo 0.40%, Ay 0.0021."
 }
