@@ -21,6 +21,8 @@ import periodictable
 from numpy.typing import ArrayLike, NDArray
 from scipy.interpolate import PchipInterpolator
 
+from ..data import data_dir
+
 FloatArray: TypeAlias = NDArray[np.float64]
 DensityResult: TypeAlias = tuple[FloatArray, FloatArray]
 RadialDensity: TypeAlias = Callable[[float | ArrayLike], FloatArray]
@@ -33,9 +35,7 @@ DENSITY_NPZ_FORMAT_VERSION = 1
 # Density database initialized at import time from ``utils.__init__``.
 __DENSITY_MODELS__: list[str] = []
 __DENSITY_DB__: dict[str, dict[tuple[int, int], DensityTable]] | None = None
-__DENSITY_DIR__ = (
-    Path(__file__).parent.resolve() / Path("./../../data/densities/")
-).resolve()
+__DENSITY_DIR__ = data_dir / "densities"
 
 
 @dataclass(frozen=True)
@@ -475,14 +475,7 @@ def init_density_db() -> None:
     """Load the packaged density tables into memory if needed."""
 
     global __DENSITY_MODELS__
-    global __DENSITY_DIR__
     global __DENSITY_DB__
-
-    if __DENSITY_DIR__ is None:
-        __DENSITY_DIR__ = (
-            Path(__file__).parent.resolve() / Path("./../../data/densities/")
-        ).resolve()
-        assert __DENSITY_DIR__.is_dir()
 
     if __DENSITY_DB__ is None:
         density_db: dict[str, dict[tuple[int, int], DensityTable]] = {}
@@ -643,20 +636,100 @@ def _model_density_tables(model: str) -> dict[tuple[int, int], DensityTable]:
     return __DENSITY_DB__[model]
 
 
+#: Squared rms charge radii of the proton (0.8409(4) fm) and the neutron
+#: (-0.1155(17) fm^2), both from the Review of Particle Physics (PDG 2022),
+#: and the Darwin-Foldy term 3/4 (hbar / m_p c)^2, in fm^2: the nucleon
+#: finite-size corrections of :func:`charge_radius`. (CODATA 2018 gives
+#: 0.8414(19) fm for the proton; the difference changes r_ch by ~1e-4 fm.)
+R_EP2 = 0.8409**2
+R_EN2 = -0.1155
+DARWIN_FOLDY = 0.75 * (197.327 / 938.272) ** 2
+
+#: IAEA compilation of measured rms nuclear charge radii (fm), downloaded from
+#: https://www-nds.iaea.org/radii/charge_radii.csv (Angeli & Marinova, At. Data
+#: Nucl. Data Tables 99, 69 (2013), with later updates).
+CHARGE_RADII_FILE = "charge_radii.csv"
+__CHARGE_RADII__: dict[tuple[int, int], tuple[float, float]] | None = None
+
+
+def measured_charge_radii() -> dict[tuple[int, int], tuple[float, float]]:
+    """Return ``{(A, Z): (r_ch, sd)}`` (fm) of the IAEA compilation.
+
+    Only the recommended values (``radius_val``) are read; the table's
+    preliminary values, given for some nuclides without a recommended one, are
+    not used.
+    """
+    global __CHARGE_RADII__
+    if __CHARGE_RADII__ is None:
+        import csv
+
+        with open(__DENSITY_DIR__.parent / CHARGE_RADII_FILE, newline="") as f:
+            __CHARGE_RADII__ = {
+                (int(row["a"]), int(row["z"])): (
+                    float(row["radius_val"]),
+                    float(row["radius_unc"]),
+                )
+                for row in csv.DictReader(f)
+                if row["radius_val"]
+            }
+    return __CHARGE_RADII__
+
+
+def point_proton_ms_radius(A: int, Z: int, model: str = DEFAULT_DENSITY_MODEL) -> float:
+    """Return the mean square radius ``<r^2>`` (fm^2) of the tabulated
+    point-proton density of a model."""
+    table = density_table(A, Z, model=model)
+    r, rho = table.radial_grid, table.proton_density_grid
+    return float(np.trapezoid(rho * r**4, r) / np.trapezoid(rho * r**2, r))
+
+
+def charge_radius(A: int, Z: int, model: str = "iaea") -> tuple[float, float | None]:
+    r"""Return the rms charge radius (fm) and its uncertainty.
+
+    ``model="iaea"``: the measured value of the IAEA compilation
+    (:func:`measured_charge_radii`), ``(nan, None)`` if not measured.
+
+    Any density model (:func:`density_models`, e.g. ``"bskg3"``, ``"d1m"``):
+    the point-proton density folded with the nucleon charge distributions,
+
+    .. math::
+        r_{ch}^2 = \langle r_p^2 \rangle + R_{Ep}^2 + \frac{N}{Z} R_{En}^2
+        + \frac{3}{4} \left(\frac{\hbar}{m_p c}\right)^2,
+
+    (``R_EP2``, ``R_EN2``, ``DARWIN_FOLDY``), with no uncertainty (``None``);
+    raises ``KeyError`` if the model has no table for ``(A, Z)``.
+
+    Raises ``ValueError`` for ``Z < 1``.
+    """
+    if Z < 1:
+        raise ValueError(f"no charge radius for Z = {Z}")
+    if model == "iaea":
+        r, sd = measured_charge_radii().get((A, Z), (np.nan, None))
+        return r, sd
+    ms = point_proton_ms_radius(A, Z, model)
+    return float(np.sqrt(ms + R_EP2 + (A - Z) / Z * R_EN2 + DARWIN_FOLDY)), None
+
+
 __all__ = [
     "DEFAULT_DENSITY_MODEL",
     "DENSITY_NPZ_FORMAT_VERSION",
     "DensityResult",
     "DensityTable",
+    "R_EP2",
+    "R_EN2",
+    "DARWIN_FOLDY",
     "TwoParameterFermiDensity",
     "densities",
+    "charge_radius",
     "density_from_array",
     "density_models",
     "density_table",
     "density_targets",
     "init_density_db",
     "matter_density",
+    "measured_charge_radii",
     "neutron_density",
+    "point_proton_ms_radius",
     "proton_density",
     "read_rad_file",
     "two_parameter_fermi",

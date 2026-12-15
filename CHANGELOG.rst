@@ -44,6 +44,45 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``mass_difference_uncertainty`` and a ``correlation`` option
   (``"independent"``, the default, or ``"cumulative"``: random-walk errors,
   ``Var = |u_a^2 - u_b^2|``) on the separation and Fermi energies.
+* The data files moved from ``src/data`` into the package
+  (``src/jitr/data``; ``jitr.data_dir`` points there). Wheels used to
+  install them as a top-level ``data`` directory in ``site-packages``.
+* ``jitr.utils.mass``: AME2020 is read from the AMDC table
+  ``mass_1.mas20.txt`` (replacing ``mass_ame2020.dat``). ``"ame2020"`` holds
+  the measured values as before, now with their uncertainties (they were
+  ``None``; values change by < 1e-7 MeV, the rounding of the old table); the
+  new model ``"ame2020_est"`` adds the '#' estimates, flagged by
+  ``is_estimated``. New ``two_neutron_separation_energy``,
+  ``two_proton_separation_energy``, ``is_bound``, ``drip_lines`` (two-nucleon drip
+  lines of even A by default, as ELM; ``criterion="all"`` for every one- and
+  two-nucleon separation energy positive, as ``is_bound``) and
+  ``sample_fermi_energies``.
+* ``jitr.utils.density.charge_radius``: measured rms charge radii (IAEA
+  compilation, Angeli and Marinova 2013 with updates) or the radius of a
+  density model's point-proton density with the nucleon finite-size and
+  Darwin-Foldy corrections.
+* ``kduq.get_model_errors`` and ``chuq.get_model_errors``: the fitted
+  fractional model errors of every posterior sample (``modelErrors.json``).
+* ``kduq.KDUQ(projectile, fermi="masses")``: KDUQ with the target's Fermi
+  energy from masses (AME2020, BMA where AME2020 lacks a mass) instead of KD's
+  global ``E_F(A)``
+  (the default, ``fermi="kd"``, is unchanged).
+* ``jitr.folding.JLMB``: the JLMB folding model as a single-channel optical
+  model (BSkG3 densities, D1M where BSkG3 has none).
+* ``kinematics.inverse_kinematics_energy``: the nucleon energy equivalent to a
+  beam energy per nucleon in inverse kinematics (equal Lorentz factors).
+* ``jitr.convergence``: ``suggest_mesh`` (radius = 1.2 A^(1/3) + margin at
+  every energy; basis sized by the local wavenumber in the well, so keV
+  energies are resolved; ``lmax`` from ``suggest_lmax``), ``converge``
+  (refine radius, basis and ``lmax`` until each refinement changes the
+  observables by less than ``rtol``, then require agreement with a reference
+  mesh, else ``ConvergenceError``), ``max_deviation`` (relative for cross
+  sections, absolute for ``A_y``; ``dsdo`` below 1e-4 mb/sr compared against
+  that floor, judged per angle) and the serialisable ``MeshSettings``.
+* ``jitr.xs.strength``: transmission coefficients ``T_l``, neutron strength
+  functions ``S_l`` (Mughabghab Atlas / RIPL-3 convention; the radius of the
+  penetrabilities is a parameter, default 1.35 A^(1/3) fm) and the
+  potential-scattering radius ``R'``; agrees with TALYS 2.24 (KD03) to 1 %.
 
 Release 1.3
 -------------
