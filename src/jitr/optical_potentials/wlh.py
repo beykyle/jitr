@@ -23,7 +23,8 @@ from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
     thomas_safe,
-    woods_saxon_central,
+    woods_saxon_prime_safe,
+    woods_saxon_safe,
 )
 
 NUM_POSTERIOR_SAMPLES = 1000
@@ -96,7 +97,12 @@ def central(
         Rd: Imaginary surface potential radius parameter.
         ad: Imaginary surface potential diffuseness parameter.
     """
-    return woods_saxon_central(r, Uv, Rv, av, 1j * Uw, Rw, aw, 1j * Ud, Rd, ad)
+    result = (
+        -Uv * woods_saxon_safe(r, Rv, av)
+        - 1j * Uw * woods_saxon_safe(r, Rw, aw)
+        - 1j * (-4 * ad) * Ud * woods_saxon_prime_safe(r, Rd, ad)
+    )
+    return _complex(result)
 
 
 class Global:

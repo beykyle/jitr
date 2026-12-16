@@ -24,7 +24,8 @@ from .potential_forms import (
     coulomb_charged_sphere,
     coulomb_correction,
     thomas_safe,
-    woods_saxon_central,
+    woods_saxon_prime_safe,
+    woods_saxon_safe,
 )
 
 PARAM_NAMES: tuple[str, ...] = (
@@ -97,10 +98,11 @@ def central(
         Complex central potential evaluated on ``r``.
     """
 
-    # the dispersive corrections are the real parts of the absorptive terms
-    return woods_saxon_central(
-        r, V, R, a, Delta_Vv + 1j * Wv, Rw, aw, Delta_Vs + 1j * Ws, Rd, ad
-    )
+    volume = V * woods_saxon_safe(r, R, a)
+    imag_volume = (Delta_Vv + 1j * Wv) * woods_saxon_safe(r, Rw, aw)
+    imag_surface = -(4 * ad * (Delta_Vs + 1j * Ws)) * woods_saxon_prime_safe(r, Rd, ad)
+    result = -volume - imag_volume - imag_surface
+    return _complex(result)
 
 
 def spin_orbit(

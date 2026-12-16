@@ -28,7 +28,8 @@ from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
     thomas_safe,
-    woods_saxon_central,
+    woods_saxon_prime_safe,
+    woods_saxon_safe,
 )
 
 NUM_POSTERIOR_SAMPLES = 416
@@ -161,7 +162,12 @@ def central(
         Rd: The imaginary surface radius parameter.
         ad: The imaginary surface diffuseness parameter.
     """
-    return woods_saxon_central(r, Vv, Rv, av, 1j * Wv, Rwv, awv, 1j * Wd, Rd, ad)
+    result = (
+        -Vv * woods_saxon_safe(r, Rv, av)
+        - 1j * Wv * woods_saxon_safe(r, Rwv, awv)
+        - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
+    )
+    return _complex(result)
 
 
 def spin_orbit(

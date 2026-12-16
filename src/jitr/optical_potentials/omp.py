@@ -17,7 +17,8 @@ from .potential_forms import (
     _xp,
     coulomb_charged_sphere,
     thomas_safe,
-    woods_saxon_central,
+    woods_saxon_prime_safe,
+    woods_saxon_safe,
 )
 
 
@@ -122,7 +123,13 @@ def central(
     ad: float,
 ) -> PotentialArray:
     """Evaluate the default Woods-Saxon central potential."""
-    return woods_saxon_central(r, Vv, Rv, av, 1j * Wv, Rw, aw, Vd + 1j * Wd, Rd, ad)
+    result = (
+        -Vv * woods_saxon_safe(r, Rv, av)
+        - 1j * Wv * woods_saxon_safe(r, Rw, aw)
+        - (-4 * ad) * Vd * woods_saxon_prime_safe(r, Rd, ad)
+        - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
+    )
+    return _complex(result)
 
 
 def spin_orbit(

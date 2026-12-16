@@ -29,7 +29,8 @@ from .potential_forms import (
     coulomb_charged_sphere,
     coulomb_correction,
     thomas_safe,
-    woods_saxon_central,
+    woods_saxon_prime_safe,
+    woods_saxon_safe,
 )
 
 NUM_POSTERIOR_SAMPLES = 208
@@ -107,8 +108,11 @@ def central(
         Rd: The radius of the imaginary potential.
         ad: The diffuseness of the imaginary potential.
     """
-    # the imaginary volume and surface terms share one geometry
-    return woods_saxon_central(r, V, Rv, av, 1j * W, Rd, ad, 1j * Wd, Rd, ad)
+    volume = V * woods_saxon_safe(r, Rv, av)
+    imag_volume = 1j * W * woods_saxon_safe(r, Rd, ad)
+    surface = -(4j * ad * Wd) * woods_saxon_prime_safe(r, Rd, ad)
+    result = -volume - imag_volume - surface
+    return _complex(result)
 
 
 def spin_orbit(
