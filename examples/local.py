@@ -27,7 +27,7 @@ def potential(r, V0=60.0, W0=20.0, R0=4.0, a0=0.5):
     return -woods_saxon_potential(r, V0, W0, R0, a0) + coulomb_charged_sphere(r, ZZ, R0)
 
 
-def workspace(Elab, channel_radius_fm=3 * 2 * np.pi / 0.8, nbasis=100, lmax=0):
+def workspace(Elab, channel_radius_fm=25.0, nbasis=100, lmax=0):
     """One level, spin 0: every J^pi block is the single partial wave l = J."""
     kinematics = classical_kinematics(MASS_CA48, MASS_P, np.atleast_1d(Elab), ZZ)
     k2, mu, eta = level_kinematics(kinematics, [0.0])
@@ -99,7 +99,7 @@ def relative_error_over_energy():
     """All energies in one workspace call, against Runge-Kutta energy by energy."""
     energies = np.linspace(0.5, 120, 200)
     kinematics, ws = workspace(
-        energies, channel_radius_fm=5 * 2 * np.pi / 0.8, nbasis=60, lmax=2
+        energies, channel_radius_fm=40.0, nbasis=60, lmax=2
     )
     S = ws.smatrix(local=[(np.eye(1), potential(ws.r))])
     S = np.asarray(S[:, :, 0, 0])
