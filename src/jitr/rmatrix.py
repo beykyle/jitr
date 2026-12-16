@@ -133,9 +133,9 @@ def mesh(n: int, a: float) -> Mesh:
     # Gauss-Legendre nodes and weights, mapped from (-1, 1) to (0, 1)
     x, w = np.polynomial.legendre.leggauss(n)
     x, w = (x + 1) / 2, w / 2
-    index = np.arange(1, n + 1)
-    sign = (-1.0) ** np.add.outer(index, index)  # (-1)^(n + m)
-    x_n, x_m = np.meshgrid(x, x, indexing="ij")
+    i = np.arange(1, n + 1)
+    sign = (-1.0) ** np.add.outer(i, i)  # (-1)^(n + m)
+    xn, xm = np.meshgrid(x, x, indexing="ij")
 
     # kinetic energy plus Bloch d/dx at a = 1, Baye Eqs. 3.128-3.129: the
     # off-diagonal formula divides by zero on the diagonal, set just after
@@ -146,17 +146,17 @@ def mesh(n: int, a: float) -> Mesh:
                 n**2
                 + n
                 + 1.0
-                + (x_n + x_m - 2 * x_n * x_m) / (x_n - x_m) ** 2
-                - 1 / (1 - x_n)
-                - 1 / (1 - x_m)
+                + (xn + xm - 2 * xn * xm) / (xn - xm) ** 2
+                - 1 / (1 - xn)
+                - 1 / (1 - xm)
             )
-            / np.sqrt(x_n * x_m * (1 - x_n) * (1 - x_m))
+            / np.sqrt(xn * xm * (1 - xn) * (1 - xm))
         )
     F[np.diag_indices(n)] = ((4 * n**2 + 4 * n + 3) * x * (1 - x) - 6 * x + 1) / (
         3 * x**2 * (1 - x) ** 2
     )
     # basis functions at the surface x = 1, Baye Eq. 3.122
-    b = (-1.0) ** (n - index) / np.sqrt(x * (1 - x))
+    b = (-1.0) ** (n - i) / np.sqrt(x * (1 - x))
     return Mesh(x, w, float(a), F, b)
 
 
@@ -236,9 +236,9 @@ def solve(mesh: Mesh, l, k2, M, V, H, Bc, is_open, weights=None):
     K = jnp.sqrt(jnp.sqrt(jnp.where(is_open, k2, 1.0)))
     KRK = a * K[:, None] * R * K[None, :]
     # Z_pm = diag(H^pm) - a K R K diag(H^pm'); the H' multiply columns cp
-    Z_plus = jnp.diag(Hp) - KRK * Hpp
-    Z_minus = jnp.diag(Hm) - KRK * Hmp
-    S = jnp.linalg.solve(Z_plus, Z_minus)
+    Zp = jnp.diag(Hp) - KRK * Hpp
+    Zm = jnp.diag(Hm) - KRK * Hmp
+    S = jnp.linalg.solve(Zp, Zm)
     S = S * (is_open[:, None] & is_open[None, :])
     if weights is None:
         return S
@@ -282,13 +282,13 @@ def laguerre(n: int, h: float):
     weights, kinetic matrix (``-d^2/dr^2``, exact integrals, Baye Eqs.
     3.75-3.77) and overlap (Eq. 3.71) of the regularized basis."""
     x, w = np.polynomial.laguerre.laggauss(n)
-    index = np.arange(n)
-    sign = (-1.0) ** np.subtract.outer(index, index)  # (-1)^(n - m)
-    x_n, x_m = np.meshgrid(x, x, indexing="ij")
+    i = np.arange(n)
+    sign = (-1.0) ** np.subtract.outer(i, i)  # (-1)^(n - m)
+    xn, xm = np.meshgrid(x, x, indexing="ij")
     # the off-diagonal formula divides by zero on the diagonal, set just after
     with np.errstate(divide="ignore", invalid="ignore"):
-        F = sign * (x_n + x_m) / np.sqrt(x_n * x_m) / (x_n - x_m) ** 2
+        F = sign * (xn + xm) / np.sqrt(xn * xm) / (xn - xm) ** 2
     F[np.diag_indices(n)] = -(x**2 - 2 * (2 * n + 1) * x - 4) / (12 * x**2)
-    F = (F - sign / (4 * np.sqrt(x_n * x_m))) / h**2
+    F = (F - sign / (4 * np.sqrt(xn * xm))) / h**2
     overlap = np.eye(n) + sign / np.sqrt(np.outer(x, x))
     return h * x, w, F, overlap

@@ -100,10 +100,10 @@ def jpi_blocks(levels, lmax, J=None, parity=None) -> Blocks:
     j = np.zeros((NB, nch))
     level = np.zeros((NB, nch), int)
     active = np.zeros((NB, nch), bool)
-    for block, (_, _, channels) in enumerate(found):
+    for b, (_, _, channels) in enumerate(found):
         for c, (alpha, l_c, j_c) in enumerate(channels):
-            level[block, c], l[block, c], j[block, c] = alpha, l_c, j_c
-            active[block, c] = True
+            level[b, c], l[b, c], j[b, c] = alpha, l_c, j_c
+            active[b, c] = True
     return Blocks(
         J=np.array([J_b for J_b, _, _ in found]),
         parity=np.array([pi for _, pi, _ in found]),
@@ -169,11 +169,11 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
     coupling = np.zeros(blocks.l.shape + blocks.l.shape[-1:])
     # every (block, c, cp) with both channels active
     pairs = np.argwhere(blocks.active[:, :, None] & blocks.active[:, None, :])
-    for block, c, cp in pairs:
-        alpha, alpha_p = blocks.level[block, c], blocks.level[block, cp]
-        l, j = blocks.l[block, c], blocks.j[block, c]
-        lp, jp = blocks.l[block, cp], blocks.j[block, cp]
-        I, Ip, s, J = spins_I[alpha], spins_I[alpha_p], spins_s[alpha], blocks.J[block]
+    for b, c, cp in pairs:
+        alpha, alpha_p = blocks.level[b, c], blocks.level[b, cp]
+        l, j = blocks.l[b, c], blocks.j[b, c]
+        lp, jp = blocks.l[b, cp], blocks.j[b, cp]
+        I, Ip, s, J = spins_I[alpha], spins_I[alpha_p], spins_s[alpha], blocks.J[b]
         # the rotor changes neither the projectile nor the parity of l
         if spins_s[alpha_p] != s or (lp - l) % 2:
             continue
@@ -188,7 +188,7 @@ def rotor(blocks: Blocks, levels, lam: int) -> np.ndarray:
         # i^(l'-l) (-1)^(j'+I+J) (-1)^(l+s+j'+lam) (-1)^l (-1)^I
         phase = (-1) ** round((lp - l) / 2 + jp + I + J + l + s + jp + lam + l + I)
         norm = hat(j) * hat(jp) * hat(l) * hat(lam) * hat(lp) * hat(I) * hat(Ip)
-        coupling[block, c, cp] = phase * norm * geometry / np.sqrt(4 * np.pi)
+        coupling[b, c, cp] = phase * norm * geometry / np.sqrt(4 * np.pi)
     return coupling
 
 
@@ -220,12 +220,12 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
         if block_of.size == 0:
             continue
         l_values = blocks.l[block_of, c_of]
-        for energy in range(NE):
-            k = np.sqrt(abs(k2[energy, alpha]))
-            eta_e = eta[energy, alpha]
-            if k2[energy, alpha] > 0:
+        for e in range(NE):
+            k = np.sqrt(abs(k2[e, alpha]))
+            eta_e = eta[e, alpha]
+            if k2[e, alpha] > 0:
                 problem = (
-                    f"level {alpha} at energy index {energy} (Sommerfeld parameter "
+                    f"level {alpha} at energy index {e} (Sommerfeld parameter "
                     f"{eta_e:.3g}, k a = {k * a:.3g}, lmax = {l_values.max()})"
                 )
                 if eta_e > 250:
@@ -241,7 +241,7 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
                         "lmax is far above k a (the irregular G_l grows like "
                         "(2l)!/(k a)^l); lower lmax towards k a + a few"
                     )
-                H[energy, block_of, :, c_of] = table[:, l_values].T
+                H[e, block_of, :, c_of] = table[:, l_values].T
             else:
                 # one Whittaker log-derivative per distinct l
                 distinct, where = np.unique(l_values, return_inverse=True)
@@ -251,5 +251,5 @@ def asymptotics(blocks: Blocks, k2, eta, a: float):
                         for l in distinct
                     ]
                 )
-                Bc[energy, block_of, c_of] = log_derivative[where]
+                Bc[e, block_of, c_of] = log_derivative[where]
     return H, Bc, is_open

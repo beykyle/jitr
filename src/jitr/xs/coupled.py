@@ -480,26 +480,26 @@ def _solve_all(
         coefficients = jnp.zeros((NE, NB, weights.shape[1], nch, mesh.x.size), complex)
     for (group_blocks, size), batch_size in zip(groups, batch_sizes, strict=True):
         # the group's blocks, cut to its first `size` channels
-        block = np.array(group_blocks)
+        b = np.array(group_blocks)
         out = _solve_group(
             mesh,
-            l[block, :size],
-            k2[:, block, :size],
-            M[:, block, :size, :size],
-            H[:, block, :, :size],
-            Bc[:, block, :size],
-            is_open[:, block, :size],
-            [C[block, :size, :size] for C in couplings],
+            l[b, :size],
+            k2[:, b, :size],
+            M[:, b, :size, :size],
+            H[:, b, :, :size],
+            Bc[:, b, :size],
+            is_open[:, b, :size],
+            [C[b, :size, :size] for C in couplings],
             forms,
             spec,
             None if weights is None else weights[:size],
             batch_size,
         )
         if weights is None:
-            S = S.at[:, block, :size, :size].set(out)
+            S = S.at[:, b, :size, :size].set(out)
         else:
-            S = S.at[:, block, :size, :size].set(out[0])
-            coefficients = coefficients.at[:, block, :, :size].set(out[1])
+            S = S.at[:, b, :size, :size].set(out[0])
+            coefficients = coefficients.at[:, b, :, :size].set(out[1])
     return S if weights is None else (S, coefficients)
 
 
@@ -514,15 +514,15 @@ def _solve_group(
     the same memory budget instead of keeping every LU factorization."""
     NE, NB = k2.shape[:2]
 
-    def solve_one(energy, block):
-        l_block = l[block]
-        nch = l_block.shape[0]
+    def solve_one(e, b):
+        lb = l[b]
+        nch = lb.shape[0]
         V = 0
         for C, v, (is_nonlocal, by_l, by_energy) in zip(
             couplings, forms, spec, strict=True
         ):
             # the form of each channel: (nch, N) or (nch, N, N)
-            form = v[l_block if by_l else 0, energy if by_energy else 0]
+            form = v[lb if by_l else 0, e if by_energy else 0]
             if not by_l:
                 form = jnp.broadcast_to(form, (nch, *form.shape))
             if is_nonlocal:
@@ -530,16 +530,16 @@ def _solve_group(
             else:
                 V_term = rmatrix.interaction(mesh, local=form)
             # C_cc' v_c: row c of the coupling takes channel c's form
-            V = V + C[block][:, :, None, None] * V_term[:, None]
+            V = V + C[b][:, :, None, None] * V_term[:, None]
         return rmatrix.solve(
             mesh,
-            l_block,
-            k2[energy, block],
-            M[energy, block],
+            lb,
+            k2[e, b],
+            M[e, b],
             V,
-            H[energy, block],
-            Bc[energy, block],
-            is_open[energy, block],
+            H[e, b],
+            Bc[e, b],
+            is_open[e, b],
             weights,
         )
 
@@ -548,11 +548,7 @@ def _solve_group(
     # remainder step can cost several full steps
     n_systems = NE * NB
     n_padded = -(-n_systems // batch_size) * batch_size
-    system = jnp.minimum(jnp.arange(n_padded), n_systems - 1)
-    out = jax.lax.map(
-        lambda system: solve_one(system // NB, system % NB),
-        system,
-        batch_size=batch_size,
-    )
+    i = jnp.minimum(jnp.arange(n_padded), n_systems - 1)
+    out = jax.lax.map(lambda i: solve_one(i // NB, i % NB), i, batch_size=batch_size)
     # drop the repeats, and split the system index into (energy, block)
     return jax.tree.map(lambda x: x[:n_systems].reshape(NE, NB, *x.shape[1:]), out)

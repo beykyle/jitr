@@ -49,41 +49,41 @@ def _coulomb_recurrence_table(
     solution).
     """
     assert lmax >= 1
-    n_l = lmax + 1
+    n = lmax + 1
 
-    # A&S 14.2.3: next(L) u_{L+1} = this(L) u_L - previous(L) u_{L-1}
-    def next_coeff(L):
+    # A&S 14.2.3: a(L) u_{L+1} = b(L) u_L - c(L) u_{L-1}
+    def a(L):
         return L * np.sqrt((L + 1) ** 2 + eta**2)
 
-    def this_coeff(L):
+    def b(L):
         return (2 * L + 1) * (eta + L * (L + 1) / rho)
 
-    def previous_coeff(L):
+    def c(L):
         return (L + 1) * np.sqrt(L**2 + eta**2)
 
     F0, G0 = _coulomb_FG(rho, eta, 0)
     _, G1 = _coulomb_FG(rho, eta, 1)
 
     # G upward from the anchors
-    G = np.empty(n_l)
+    G = np.empty(n)
     G[0], G[1] = G0, G1
-    for L in range(1, n_l - 1):
-        G[L + 1] = (this_coeff(L) * G[L] - previous_coeff(L) * G[L - 1]) / next_coeff(L)
+    for L in range(1, n - 1):
+        G[L + 1] = (b(L) * G[L] - c(L) * G[L - 1]) / a(L)
 
     # F downward (Miller), with rescaling against overflow
-    l_top = int(max(n_l + 1, rho + 10.0 * np.sqrt(rho) + 20))
+    l_top = int(max(n + 1, rho + 10.0 * np.sqrt(rho) + 20))
     u_next, u = 0.0, 1e-30
     F = np.zeros(l_top + 1)
     F[l_top] = u
     for L in range(l_top, 0, -1):
-        u_prev = (this_coeff(L) * u - next_coeff(L) * u_next) / previous_coeff(L)
+        u_prev = (b(L) * u - a(L) * u_next) / c(L)
         u_next, u = u, u_prev
         F[L - 1] = u
         if abs(u) > 1e200:
             F[L - 1 :] /= 1e200
             u_next /= 1e200
             u /= 1e200
-    F = F[:n_l] * (F0 / F[0])
+    F = F[:n] * (F0 / F[0])
     return F, G
 
 

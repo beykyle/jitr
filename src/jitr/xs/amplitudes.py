@@ -222,19 +222,19 @@ def transition_geometry(ws, entrance: int, exit: int) -> Geometry:
     # the four Clebsch-Gordan coefficients of the module docstring, with
     # M_T = m + M and M_lp = M_T - mp - Mp
     W = np.zeros((len(final), len(initial), n_pairs))
-    for row, (mp, Mp) in enumerate(final):
-        for col, (m, M) in enumerate(initial):
+    for f, (mp, Mp) in enumerate(final):
+        for i, (m, M) in enumerate(initial):
             M_T = m + M
             M_lp = M_T - mp - Mp
-            for pair in range(n_pairs):
-                if abs(M_lp) > lp[pair] or abs(M_T) > J[pair]:
+            for p in range(n_pairs):
+                if abs(M_lp) > lp[p] or abs(M_T) > J[p]:
                     continue
-                W[row, col, pair] = (
-                    clebsch_gordan(l[pair], 0, s, m, j[pair], m)
-                    * clebsch_gordan(j[pair], m, I, M, J[pair], M_T)
-                    * clebsch_gordan(lp[pair], M_lp, sp, mp, jp[pair], M_lp + mp)
-                    * clebsch_gordan(jp[pair], M_lp + mp, Ip, Mp, J[pair], M_T)
-                    * np.sqrt(2 * l[pair] + 1)
+                W[f, i, p] = (
+                    clebsch_gordan(l[p], 0, s, m, j[p], m)
+                    * clebsch_gordan(j[p], m, I, M, J[p], M_T)
+                    * clebsch_gordan(lp[p], M_lp, sp, mp, jp[p], M_lp + mp)
+                    * clebsch_gordan(jp[p], M_lp + mp, Ip, Mp, J[p], M_T)
+                    * np.sqrt(2 * l[p] + 1)
                 )
     # <m'', M''|tau_kq|m, M> = sqrt(2k+1) <s m, k q|s m''> delta_{M M''}:
     # rows (m'', M''), columns (m, M), acting on the projectile spin only
@@ -265,11 +265,11 @@ def transition_tables(ws, geometry: Geometry, angles, energies=slice(None)) -> T
 
     # Y_lp^{M_lp}(theta, 0) for every (final, initial) and lp up to lmax
     Y = np.zeros((n_final, n_initial, lmax + 1, len(angles)), complex)
-    for row, (mp, Mp) in enumerate(geometry.final):
-        for col, (m, M) in enumerate(geometry.initial):
+    for f, (mp, Mp) in enumerate(geometry.final):
+        for i, (m, M) in enumerate(geometry.initial):
             M_lp = round(m + M - mp - Mp)
             for l_exit in range(abs(M_lp), lmax + 1):
-                Y[row, col, l_exit] = sph_harm_y(l_exit, M_lp, angles, 0)
+                Y[f, i, l_exit] = sph_harm_y(l_exit, M_lp, angles, 0)
 
     k0 = np.sqrt(np.abs(ws.k2_level[energies, geometry.entrance]))
     is_open = ws.is_open[energies]

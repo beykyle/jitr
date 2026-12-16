@@ -254,18 +254,18 @@ class Workspace:
         :math:`\int u_p U_1 u_n\,dr` (MeV fm) and the elastic S of each particle."""
         U1 = self.transition(Up, Un, U1)
         unit = np.ones((1, 1))  # one channel, one unit incoming wave
-        Sp, u_p, _ = self.p.wavefunctions(
+        Sp, up, _ = self.p.wavefunctions(
             *potential_terms(Up, unit, self.ls), weights=unit
         )
-        Sn, u_n, _ = self.n.wavefunctions(
+        Sn, un, _ = self.n.wavefunctions(
             *potential_terms(Un._replace(coulomb=None), unit, self.ls), weights=unit
         )
         mesh = self.p.mesh
         # expansion coefficients c = u~ sqrt(a w), so T = c_p^T V1 c_n with V1
         # the same Lagrange matrix the solver uses (int u_p U1 u_n dr)
         scale = jnp.sqrt(mesh.a * mesh.w)
-        coeff_p = u_p[:, :, 0, 0] * scale  # (NE, NB, N)
-        coeff_n = u_n[:, :, 0, 0] * scale
+        coeff_p = up[:, :, 0, 0] * scale  # (NE, NB, N)
+        coeff_n = un[:, :, 0, 0] * scale
         NE, lmax = coeff_p.shape[0], int(self.l.max())
         ls = self.ls[:, 0, 0]  # (NB,)
         T = jnp.zeros(coeff_p.shape[:2], complex)

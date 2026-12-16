@@ -184,8 +184,8 @@ class Workspace:
             np.pad(theta, (0, Ntheta - theta.size), mode="edge") for theta in angles
         ]
         per_energy = []
-        for energy, theta in enumerate(padded):
-            one_energy = slice(energy, energy + 1)
+        for e, theta in enumerate(padded):
+            one_energy = slice(e, e + 1)
             per_energy.append(
                 (
                     self._transition.tables_at(theta, one_energy),
@@ -200,8 +200,8 @@ class Workspace:
             S[:, None], tables, weights, rutherford, self.s == 0.5
         )
         out = []
-        for energy, theta in enumerate(angles):
-            row = jax.tree.map(lambda x, energy=energy: x[energy], xs)
+        for e, theta in enumerate(angles):
+            row = jax.tree.map(lambda x, e=e: x[e], xs)
             # drop the padding angles again
             trimmed = {
                 name: getattr(row, name)[..., : theta.size]
