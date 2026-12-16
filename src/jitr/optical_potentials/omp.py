@@ -28,7 +28,9 @@ class SingleChannelOpticalModel:
     in the energy (``where``, not ``if``, for energy-dependent branches).
     Calling the model with kinematics over ``NE`` energies then evaluates it
     once, with the energies along a leading axis broadcast against ``rgrid``,
-    and returns terms ``(NE, *rgrid.shape)``.
+    and returns terms ``(NE, *rgrid.shape)``. Pass an energy grid to the model,
+    ``model(rgrid, ...)``, not to :meth:`evaluate`: there a 1-D energy axis
+    would pair with ``rgrid`` element-wise.
     """
 
     def __init__(self, params: list[str]) -> None:

@@ -89,3 +89,26 @@ def test_energy_grid_with_jax_kinematics():
     )
     for t, s in zip(terms, expected, strict=True):
         np.testing.assert_allclose(np.asarray(t), s)
+
+
+@pytest.mark.parametrize("E", [20.0, np.array([10.0, 30.0, 50.0])])
+def test_wlh_is_differentiable_in_its_parameters(E):
+    """The low-energy surface depth (a where on the energy) keeps a traced
+    parameter traced, at a scalar energy and on an energy grid."""
+    import jax
+
+    model, reaction = (
+        wlh.WLH(NEUTRON),
+        Reaction(target=(208, 82), projectile=NEUTRON, process="El"),
+    )
+    params = np.asarray(wlh.get_samples(NEUTRON)[0])
+    i = model.params.index("ud0")
+
+    def surface(ud0):
+        p = [*params[:i], ud0, *params[i + 1 :]]
+        central, _, _ = model(R, reaction, reaction.kinematics(E), *p)
+        return jax.numpy.sum(central.imag)
+
+    h = 1e-4
+    fd = (surface(params[i] + h) - surface(params[i] - h)) / (2 * h)
+    np.testing.assert_allclose(jax.grad(surface)(params[i]), fd, rtol=1e-6)

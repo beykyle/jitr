@@ -338,7 +338,8 @@ def calculate_params(
     # In the paper this is positive, which is probably a typo
     # as the potential is absorptive (see the canceling minus signs in
     # the central function above).
-    ud = _xp(Elab).where(
+    # the array module of every operand, so traced parameters stay differentiable
+    ud = _xp(Elab, ud0, ud1, ud3, ud4).where(
         surface_absorbs, -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor), 0.0
     )
 

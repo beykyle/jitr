@@ -214,7 +214,6 @@ def _jacobian(theta_cm, g, gamma):
     return jnp.abs(gamma * (1.0 + g * c)) / (gamma**2 * (c + g) ** 2 + s**2) ** 1.5
 
 
-@jax.tree_util.register_dataclass
 @dataclass(frozen=True)
 class Boost:
     r"""The c.m. -> lab boost of ejectile ``c`` in ``a + b -> c + d``.
@@ -335,6 +334,10 @@ class Boost:
                 f" at energy index {np.flatnonzero(g >= 1.0)}, g = {g[g >= 1.0]}."
             )
         return self
+
+
+# a pytree, so that a Boost passes through jax.jit and jax.vmap
+jax.tree_util.register_dataclass(Boost, data_fields=["g", "gamma"], meta_fields=[])
 
 
 def cm_to_lab_frame(angles_cm_deg, ma, mb, mc, md, E, Q) -> jax.Array:
