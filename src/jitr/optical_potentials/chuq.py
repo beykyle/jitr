@@ -20,7 +20,7 @@ from ..reactions.reaction import Reaction
 from ..utils.kinematics import ChannelKinematics
 from .omp import (
     SingleChannelOpticalModel,
-    posterior_directory,
+    posterior_name,
     posterior_samples,
 )
 from .potential_forms import (
@@ -79,7 +79,7 @@ def get_samples(posterior: str = "federal") -> np.ndarray:
         the posterior samples, ordered according to :func:`get_param_names`.
     """
     return posterior_samples(
-        posterior_directory("CHUQ", posterior), NUM_POSTERIOR_SAMPLES, Global
+        posterior_name("CHUQ", posterior), lambda record: Global(record=record)
     )
 
 
@@ -218,75 +218,55 @@ def calculate_params(
 class Global:
     r"""Global optical potential in CHUQ form."""
 
-    def __init__(self, param_fpath: Path | None = None):
+    def __init__(self, param_fpath: Path | None = None, record: dict | None = None):
         r"""
         Args:
             param_fpath: Path to JSON file encoding parameter values.
                 Defaults to ``data/CH89_default.json``, which contains the
                 original CH89 frequentist parameter set.
+            record: One decoded parameter record, in the layout of the JSON
+                file, used instead of ``param_fpath``; e.g. one entry of a
+                posterior file such as ``data/CHUQFederal.json``.
         """
-        if param_fpath is None:
+        if param_fpath is None and record is None:
             param_fpath = data_dir / "CH89_default.json"
 
         self.params = OrderedDict()
 
         self.param_fpath = param_fpath
-        with open(self.param_fpath) as f:
-            data = json.load(f)
+        data = (
+            record if record is not None else json.loads(Path(param_fpath).read_text())
+        )
 
-            if "CH89RealCentral" in data:
-                self.params["V0"] = data["CH89RealCentral"]["V_0"]
-                self.params["Ve"] = data["CH89RealCentral"]["V_e"]
-                self.params["Vt"] = data["CH89RealCentral"]["V_t"]
-                self.params["r0"] = data["CH89RealCentral"]["r_o"]
-                self.params["r0_0"] = data["CH89RealCentral"]["r_o_0"]
-                self.params["a0"] = data["CH89RealCentral"]["a_0"]
+        if "CH89RealCentral" in data:
+            self.params["V0"] = data["CH89RealCentral"]["V_0"]
+            self.params["Ve"] = data["CH89RealCentral"]["V_e"]
+            self.params["Vt"] = data["CH89RealCentral"]["V_t"]
+            self.params["r0"] = data["CH89RealCentral"]["r_o"]
+            self.params["r0_0"] = data["CH89RealCentral"]["r_o_0"]
+            self.params["a0"] = data["CH89RealCentral"]["a_0"]
 
-                self.params["Wv0"] = data["CH89ImagCentral"]["W_v0"]
-                self.params["Wve0"] = data["CH89ImagCentral"]["W_ve0"]
-                self.params["Wvew"] = data["CH89ImagCentral"]["W_vew"]
-                self.params["rw"] = data["CH89ImagCentral"]["r_w"]
-                self.params["rw_0"] = data["CH89ImagCentral"]["r_w0"]
-                self.params["aw"] = data["CH89ImagCentral"]["a_w"]
-                self.params["Ws0"] = data["CH89ImagCentral"]["W_s0"]
-                self.params["Wst"] = data["CH89ImagCentral"]["W_st"]
-                self.params["Wse0"] = data["CH89ImagCentral"]["W_se0"]
-                self.params["Wsew"] = data["CH89ImagCentral"]["W_sew"]
+            self.params["Wv0"] = data["CH89ImagCentral"]["W_v0"]
+            self.params["Wve0"] = data["CH89ImagCentral"]["W_ve0"]
+            self.params["Wvew"] = data["CH89ImagCentral"]["W_vew"]
+            self.params["rw"] = data["CH89ImagCentral"]["r_w"]
+            self.params["rw_0"] = data["CH89ImagCentral"]["r_w0"]
+            self.params["aw"] = data["CH89ImagCentral"]["a_w"]
+            self.params["Ws0"] = data["CH89ImagCentral"]["W_s0"]
+            self.params["Wst"] = data["CH89ImagCentral"]["W_st"]
+            self.params["Wse0"] = data["CH89ImagCentral"]["W_se0"]
+            self.params["Wsew"] = data["CH89ImagCentral"]["W_sew"]
 
-                self.params["Vso"] = data["CH89SpinOrbit"]["V_so"]
-                self.params["rso"] = data["CH89SpinOrbit"]["r_so"]
-                self.params["rso_0"] = data["CH89SpinOrbit"]["r_so_0"]
-                self.params["aso"] = data["CH89SpinOrbit"]["a_so"]
+            self.params["Vso"] = data["CH89SpinOrbit"]["V_so"]
+            self.params["rso"] = data["CH89SpinOrbit"]["r_so"]
+            self.params["rso_0"] = data["CH89SpinOrbit"]["r_so_0"]
+            self.params["aso"] = data["CH89SpinOrbit"]["a_so"]
 
-                self.params["rc"] = data["CH89Coulomb"]["r_c"]
-                self.params["rc_0"] = data["CH89Coulomb"]["r_c_0"]
+            self.params["rc"] = data["CH89Coulomb"]["r_c"]
+            self.params["rc_0"] = data["CH89Coulomb"]["r_c_0"]
 
-            elif "CH89RealCentral_V_0" in data:
-                self.params["V0"] = data["CH89RealCentral_V_0"]
-                self.params["Ve"] = data["CH89RealCentral_V_e"]
-                self.params["Vt"] = data["CH89RealCentral_V_t"]
-                self.params["r0"] = data["CH89RealCentral_r_o"]
-                self.params["r0_0"] = data["CH89RealCentral_r_o_0"]
-                self.params["a0"] = data["CH89RealCentral_a_0"]
-                self.params["Wv0"] = data["CH89ImagCentral_W_v0"]
-                self.params["Wve0"] = data["CH89ImagCentral_W_ve0"]
-                self.params["Wvew"] = data["CH89ImagCentral_W_vew"]
-                self.params["rw"] = data["CH89ImagCentral_r_w"]
-                self.params["rw_0"] = data["CH89ImagCentral_r_w0"]
-                self.params["aw"] = data["CH89ImagCentral_a_w"]
-                self.params["Ws0"] = data["CH89ImagCentral_W_s0"]
-                self.params["Wst"] = data["CH89ImagCentral_W_st"]
-                self.params["Wse0"] = data["CH89ImagCentral_W_se0"]
-                self.params["Wsew"] = data["CH89ImagCentral_W_sew"]
-                self.params["Vso"] = data["CH89SpinOrbit_V_so"]
-                self.params["rso"] = data["CH89SpinOrbit_r_so"]
-                self.params["rso_0"] = data["CH89SpinOrbit_r_so_0"]
-                self.params["aso"] = data["CH89SpinOrbit_a_so"]
-                self.params["rc"] = data["CH89Coulomb_r_c"]
-                self.params["rc_0"] = data["CH89Coulomb_r_c_0"]
-
-            else:
-                raise ValueError("Unrecognized parameter file format for WLH!")
+        else:
+            raise ValueError("Unrecognized parameter file format for CHUQ!")
 
 
 class CHUQ(SingleChannelOpticalModel):

@@ -66,6 +66,14 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``binding_energy``); see the migration guide. ``get_symbol`` and
   ``get_latex`` are one ``symbol(A, Z, latex=False)``. The mass and density
   tables load on first use.
+* KDUQ, CHUQ and WLH read only the nested parameter-file layout
+  (``{"KDHartreeFock": {"V1_0": ...}}``). The flat layout of the deprecated
+  omplib project (``{"KDHartreeFock_V1_0": ...}``) now raises. Each
+  posterior ships as one records file, ``data/KDUQFederal.json``,
+  ``KDUQDemocratic``, ``CHUQFederal``, ``CHUQDemocratic`` and ``WLHSamples``:
+  a JSON array with one nested record per sample (``modelErrors`` included),
+  replacing a directory of per-sample files. ``Global(..., record=...)``
+  reads one record. The samples are unchanged.
 * New ``jitr.utils.angular_momentum`` holds 3j/6j symbols and
   Clebsch-Gordan coefficients for half-integer spins.
 * Calls that used to give silently wrong answers now raise or are fixed:
@@ -113,6 +121,9 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``mass_difference_uncertainty`` and a ``correlation`` option
   (``"independent"``, the default, or ``"cumulative"``: random-walk errors,
   ``Var = |u_a^2 - u_b^2|``) on the separation and Fermi energies.
+* The data files moved from ``src/data`` into the package
+  (``src/jitr/data``; ``jitr.data_dir`` points there). Wheels used to
+  install them as a top-level ``data`` directory in ``site-packages``.
 
 Release 1.3
 -------------

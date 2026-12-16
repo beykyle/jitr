@@ -20,7 +20,7 @@ from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
 from .omp import (
     SingleChannelOpticalModel,
-    posterior_directory,
+    posterior_name,
     posterior_samples,
 )
 from .potential_forms import (
@@ -84,9 +84,8 @@ def get_samples(projectile: tuple[int, int], posterior: str = "federal") -> np.n
         the posterior samples for the given projectile.
     """
     return posterior_samples(
-        posterior_directory("KDUQ", posterior),
-        NUM_POSTERIOR_SAMPLES,
-        lambda path: Global(projectile, path),
+        posterior_name("KDUQ", posterior),
+        lambda record: Global(projectile, record=record),
     )
 
 
@@ -201,7 +200,12 @@ def spin_orbit(
 class Global:
     r"""Global Koning-Delaroche parameters"""
 
-    def __init__(self, projectile: tuple, param_fpath: Path | None = None):
+    def __init__(
+        self,
+        projectile: tuple,
+        param_fpath: Path | None = None,
+        record: dict | None = None,
+    ):
         r"""
         Args:
             projectile: tuple (Ap, Zp) of the projectile. Must be ``(1, 0)``
@@ -210,8 +214,11 @@ class Global:
                 parameters. If ``None``, defaults to ``KD_default.json`` in the
                 data directory, which contains the original KD03 frequentist
                 parameter set from Koning and Delaroche (2003).
+            record: One decoded parameter record, in the layout of the JSON
+                file, used instead of ``param_fpath``; e.g. one entry of a
+                posterior file such as ``data/KDUQFederal.json``.
         """
-        if param_fpath is None:
+        if param_fpath is None and record is None:
             param_fpath = data_dir / "KD_default.json"
 
         if projectile == (1, 0):
@@ -236,69 +243,70 @@ class Global:
             self.params["Ef_A"] = 0.01378
 
         self.param_fpath = param_fpath
-        with open(self.param_fpath) as f:
-            data = json.load(f)
+        data = (
+            record if record is not None else json.loads(Path(param_fpath).read_text())
+        )
 
-            if "KDHartreeFock" in data:
-                # real central depth
-                self.params["v1_0"] = data["KDHartreeFock"]["V1_0"]
-                self.params["v1_asymm"] = data["KDHartreeFock"]["V1_asymm"]
-                self.params["v1_A"] = data["KDHartreeFock"]["V1_A"]
-                self.params["v2_0"] = data["KDHartreeFock"]["V2_0" + tag]
-                self.params["v2_A"] = data["KDHartreeFock"]["V2_A" + tag]
-                self.params["v3_0"] = data["KDHartreeFock"]["V3_0" + tag]
-                self.params["v3_A"] = data["KDHartreeFock"]["V3_A" + tag]
-                self.params["v4_0"] = data["KDHartreeFock"]["V4_0"]
+        if "KDHartreeFock" in data:
+            # real central depth
+            self.params["v1_0"] = data["KDHartreeFock"]["V1_0"]
+            self.params["v1_asymm"] = data["KDHartreeFock"]["V1_asymm"]
+            self.params["v1_A"] = data["KDHartreeFock"]["V1_A"]
+            self.params["v2_0"] = data["KDHartreeFock"]["V2_0" + tag]
+            self.params["v2_A"] = data["KDHartreeFock"]["V2_A" + tag]
+            self.params["v3_0"] = data["KDHartreeFock"]["V3_0" + tag]
+            self.params["v3_A"] = data["KDHartreeFock"]["V3_A" + tag]
+            self.params["v4_0"] = data["KDHartreeFock"]["V4_0"]
 
-                # real central form
-                self.params["rv_0"] = data["KDHartreeFock"]["r_0"]
-                self.params["rv_A"] = data["KDHartreeFock"]["r_A"]
-                self.params["av_0"] = data["KDHartreeFock"]["a_0"]
-                self.params["av_A"] = data["KDHartreeFock"]["a_A"]
+            # real central form
+            self.params["rv_0"] = data["KDHartreeFock"]["r_0"]
+            self.params["rv_A"] = data["KDHartreeFock"]["r_A"]
+            self.params["av_0"] = data["KDHartreeFock"]["a_0"]
+            self.params["av_A"] = data["KDHartreeFock"]["a_A"]
 
-                # imag volume depth
-                self.params["w1_0"] = data["KDImagVolume"]["W1_0" + tag]
-                self.params["w1_A"] = data["KDImagVolume"]["W1_A" + tag]
-                self.params["w2_0"] = data["KDImagVolume"]["W2_0"]
-                self.params["w2_A"] = data["KDImagVolume"]["W2_A"]
+            # imag volume depth
+            self.params["w1_0"] = data["KDImagVolume"]["W1_0" + tag]
+            self.params["w1_A"] = data["KDImagVolume"]["W1_A" + tag]
+            self.params["w2_0"] = data["KDImagVolume"]["W2_0"]
+            self.params["w2_A"] = data["KDImagVolume"]["W2_A"]
 
-                # imag surface depth
-                self.params["d1_0"] = data["KDImagSurface"]["D1_0"]
-                self.params["d1_asymm"] = data["KDImagSurface"]["D1_asymm"]
-                self.params["d2_0"] = data["KDImagSurface"]["D2_0"]
-                self.params["d2_A"] = data["KDImagSurface"]["D2_A"]
-                self.params["d2_A2"] = data["KDImagSurface"]["D2_A2"]
-                self.params["d2_A3"] = data["KDImagSurface"]["D2_A3"]
-                self.params["d3_0"] = data["KDImagSurface"]["D3_0"]
+            # imag surface depth
+            self.params["d1_0"] = data["KDImagSurface"]["D1_0"]
+            self.params["d1_asymm"] = data["KDImagSurface"]["D1_asymm"]
+            self.params["d2_0"] = data["KDImagSurface"]["D2_0"]
+            self.params["d2_A"] = data["KDImagSurface"]["D2_A"]
+            self.params["d2_A2"] = data["KDImagSurface"]["D2_A2"]
+            self.params["d2_A3"] = data["KDImagSurface"]["D2_A3"]
+            self.params["d3_0"] = data["KDImagSurface"]["D3_0"]
 
-                # imag surface form
-                self.params["rd_0"] = data["KDImagSurface"]["r_0"]
-                self.params["rd_A"] = data["KDImagSurface"]["r_A"]
-                self.params["ad_0"] = data["KDImagSurface"]["a_0" + tag]
-                self.params["ad_A"] = data["KDImagSurface"]["a_A" + tag]
+            # imag surface form
+            self.params["rd_0"] = data["KDImagSurface"]["r_0"]
+            self.params["rd_A"] = data["KDImagSurface"]["r_A"]
+            self.params["ad_0"] = data["KDImagSurface"]["a_0" + tag]
+            self.params["ad_A"] = data["KDImagSurface"]["a_A" + tag]
 
-                # real spin orbit depth
-                self.params["Vso1_0"] = data["KDRealSpinOrbit"]["V1_0"]
-                self.params["Vso1_A"] = data["KDRealSpinOrbit"]["V1_A"]
-                self.params["Vso2_0"] = data["KDRealSpinOrbit"]["V2_0"]
+            # real spin orbit depth
+            self.params["Vso1_0"] = data["KDRealSpinOrbit"]["V1_0"]
+            self.params["Vso1_A"] = data["KDRealSpinOrbit"]["V1_A"]
+            self.params["Vso2_0"] = data["KDRealSpinOrbit"]["V2_0"]
 
-                # imag spin orbit form
-                self.params["Wso1_0"] = data["KDImagSpinOrbit"]["W1_0"]
-                self.params["Wso2_0"] = data["KDImagSpinOrbit"]["W2_0"]
+            # imag spin orbit form
+            self.params["Wso1_0"] = data["KDImagSpinOrbit"]["W1_0"]
+            self.params["Wso2_0"] = data["KDImagSpinOrbit"]["W2_0"]
 
-                # spin orbit form
-                self.params["rso_0"] = data["KDRealSpinOrbit"]["r_0"]
-                self.params["rso_A"] = data["KDRealSpinOrbit"]["r_A"]
-                self.params["aso_0"] = data["KDRealSpinOrbit"]["a_0"]
+            # spin orbit form
+            self.params["rso_0"] = data["KDRealSpinOrbit"]["r_0"]
+            self.params["rso_A"] = data["KDRealSpinOrbit"]["r_A"]
+            self.params["aso_0"] = data["KDRealSpinOrbit"]["a_0"]
 
-                # Coulomb
-                if self.projectile == (1, 1):
-                    self.params["rc_0"] = data["KDCoulomb"]["r_C_0"]
-                    self.params["rc_A"] = data["KDCoulomb"]["r_C_A"]
-                    self.params["rc_A2"] = data["KDCoulomb"]["r_C_A2"]
+            # Coulomb
+            if self.projectile == (1, 1):
+                self.params["rc_0"] = data["KDCoulomb"]["r_C_0"]
+                self.params["rc_A"] = data["KDCoulomb"]["r_C_A"]
+                self.params["rc_A2"] = data["KDCoulomb"]["r_C_A2"]
 
-            else:
-                raise ValueError("Unrecognized parameter file format for KDUQ!")
+        else:
+            raise ValueError("Unrecognized parameter file format for KDUQ!")
 
 
 def calculate_params(

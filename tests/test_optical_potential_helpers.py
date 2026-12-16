@@ -107,6 +107,48 @@ def test_get_ch89_matches_default_global_parameter_ordering() -> None:
     np.testing.assert_allclose(ch89, np.asarray(list(chuq.Global().params.values())))
 
 
+@pytest.mark.parametrize(
+    "samples, name, count, load",
+    [
+        (
+            lambda: kduq.get_samples((1, 0), "federal"),
+            "KDUQFederal",
+            416,
+            lambda record: kduq.Global((1, 0), record=record),
+        ),
+        (
+            lambda: kduq.get_samples((1, 1), "democratic"),
+            "KDUQDemocratic",
+            416,
+            lambda record: kduq.Global((1, 1), record=record),
+        ),
+        (
+            lambda: chuq.get_samples("federal"),
+            "CHUQFederal",
+            208,
+            lambda record: chuq.Global(record=record),
+        ),
+        (
+            lambda: wlh.get_samples((1, 1)),
+            "WLHSamples",
+            1000,
+            lambda record: wlh.Global((1, 1), record=record),
+        ),
+    ],
+)
+def test_posterior_samples_are_one_row_per_record(samples, name, count, load) -> None:
+    import json
+
+    from jitr.data import data_dir
+
+    records = json.loads((data_dir / f"{name}.json").read_text())
+    rows = samples()
+
+    assert len(records) == count
+    assert rows.shape[0] == count
+    np.testing.assert_array_equal(rows[-1], list(load(records[-1]).params.values()))
+
+
 def _perey_buck_reference(r, rp, beta, ell):
     """Direct angular projection: 2 pi r r' int dmu H(|r - r'|) P_l(mu)."""
     from scipy import integrate, special
