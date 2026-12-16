@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from collections.abc import Iterator
 
-import jax
 import numpy as np
 import periodictable
 from numpy.typing import ArrayLike
@@ -369,113 +368,29 @@ class Reaction:
             Zz=self.residual.Z * self.product.Z,
         )
 
-    def to_lab_frame(
+    def boost(
         self,
-        theta_cm: ArrayLike,
-        *,
-        Ecm: ArrayLike,
+        kinematics: ChannelKinematics,
         Q: ArrayLike | None = None,
-        check: bool = False,
-    ) -> jax.Array:
-        """Center-of-mass angles (degrees) to lab angles for this reaction's
-        masses: :func:`jitr.utils.kinematics.cm_to_lab_frame`. ``Ecm`` is the
-        entrance c.m. energy (e.g. ``self.kinematics(Elab).Ecm``), keyword-only
-        so that a lab energy cannot be passed by mistake; ``Q`` defaults to
-        ``self.Q``."""
-        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "to_lab_frame")
-        return frame_transforms.cm_to_lab_frame(
-            theta_cm, ma, mb, mc, md, Ecm, Q, check=check
-        )
-
-    def to_cm_frame(
-        self,
-        theta_lab: ArrayLike,
-        *,
-        Ecm: ArrayLike,
-        Q: ArrayLike | None = None,
-        check: bool = False,
-    ) -> jax.Array:
-        """Lab angles (degrees) to center-of-mass angles for this reaction's
-        masses: :func:`jitr.utils.kinematics.lab_to_cm_frame`. ``Ecm`` and
-        ``Q`` as for :meth:`to_lab_frame`."""
-        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "to_cm_frame")
-        return frame_transforms.lab_to_cm_frame(
-            theta_lab, ma, mb, mc, md, Ecm, Q, check=check
-        )
-
-    def _frame_masses_and_Q(
-        self, Q: ArrayLike | None, caller: str
-    ) -> tuple[float, float, float, float, ArrayLike]:
-        """Return ``(ma, mb, mc, md, Q)`` for the lab/CM transformations."""
+        relativistic: bool = False,
+    ) -> frame_transforms.Boost:
+        """The c.m. -> lab boost of the product at the energies of the entrance
+        ``kinematics`` (e.g. ``self.kinematics(Elab)``), for lab <-> c.m.
+        angles and cross sections: ``rxn.boost(kin).to_lab(theta_cm)``. ``Q``,
+        including any excitation energy of the products, defaults to
+        ``self.Q``. Non-relativistic by default (from ``kinematics.Ecm``);
+        ``relativistic=True`` is exact two-body kinematics (from
+        ``kinematics.Elab``). See :class:`jitr.utils.kinematics.Boost`."""
         if self.product is None or self.residual is None:
             raise ValueError(
-                f"{caller}() requires both product and residual to be defined. "
-                f"This reaction ({self.reaction_string}) does not have a defined "
-                "product and/or residual."
+                f"{self.reaction_string} has no product and residual to boost"
             )
-        if Q is None:
-            if self.Q is None:
-                raise ValueError(
-                    f"{caller}() requires a Q-value; this reaction has Q=None."
-                )
-            Q = self.Q
-        return (
-            self.projectile.m0,
-            self.target.m0,
-            self.product.m0,
-            self.residual.m0,
-            Q,
-        )
-
-    def jacobian_lab_to_cm(
-        self,
-        theta_cm: ArrayLike,
-        kinematics: ChannelKinematics,
-        Q: ArrayLike | None = None,
-        relativistic: bool = False,
-        check: bool = False,
-    ) -> jax.Array:
-        """``dOmega_lab / dOmega_cm`` of the product for this reaction's
-        masses: :func:`jitr.utils.kinematics.jacobian_lab_to_cm`. ``Q``
-        (including excitation energies) defaults to ``self.Q``."""
-        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "jacobian_lab_to_cm")
-        return frame_transforms.jacobian_lab_to_cm(
-            theta_cm, ma, mb, mc, md, kinematics, Q, relativistic, check=check
-        )
-
-    def dsigma_lab_to_cm(
-        self,
-        xs_lab: ArrayLike,
-        theta_lab: ArrayLike,
-        kinematics: ChannelKinematics,
-        Q: ArrayLike | None = None,
-        relativistic: bool = False,
-        check: bool = False,
-    ) -> tuple[jax.Array, jax.Array]:
-        """``(xs_cm, theta_cm)`` from a lab cross section of the product for
-        this reaction's masses: :func:`jitr.utils.kinematics.dsigma_lab_to_cm`.
-        ``Q`` defaults to ``self.Q``."""
-        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_lab_to_cm")
-        return frame_transforms.dsigma_lab_to_cm(
-            xs_lab, theta_lab, ma, mb, mc, md, kinematics, Q, relativistic, check=check
-        )
-
-    def dsigma_cm_to_lab(
-        self,
-        xs_cm: ArrayLike,
-        theta_cm: ArrayLike,
-        kinematics: ChannelKinematics,
-        Q: ArrayLike | None = None,
-        relativistic: bool = False,
-        check: bool = False,
-    ) -> tuple[jax.Array, jax.Array]:
-        """``(xs_lab, theta_lab)`` from a c.m. cross section of the product for
-        this reaction's masses: :func:`jitr.utils.kinematics.dsigma_cm_to_lab`.
-        ``Q`` defaults to ``self.Q``."""
-        ma, mb, mc, md, Q = self._frame_masses_and_Q(Q, "dsigma_cm_to_lab")
-        return frame_transforms.dsigma_cm_to_lab(
-            xs_cm, theta_cm, ma, mb, mc, md, kinematics, Q, relativistic, check=check
-        )
+        Q = self.Q if Q is None else Q
+        ma, mb, mc = self.projectile.m0, self.target.m0, self.product.m0
+        if relativistic:
+            return frame_transforms.Boost.relativistic(ma, mb, mc, kinematics.Elab, Q)
+        md = self.residual.m0
+        return frame_transforms.Boost.classical(ma, mb, mc, md, kinematics.Ecm, Q)
 
     def __repr__(self) -> str:
         """

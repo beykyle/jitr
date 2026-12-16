@@ -51,8 +51,14 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``rmatrix`` documents how to ``jax.vmap`` a solve; the core modules share
   one notation (``docs/advanced-users.md``).
   ``channel(c)`` returns views of the parent's arrays.
-* ``Reaction.to_lab_frame`` and ``to_cm_frame`` take ``Ecm`` (and ``Q``) by
-  keyword, so v3 calls that passed ``Elab`` positionally fail loudly.
+* Lab <-> c.m. transformations go through one object,
+  ``jitr.utils.kinematics.Boost`` (``g = v_cm / v*_c`` and ``gamma`` per
+  energy, a pytree): ``rxn.boost(kin)`` gives ``to_lab``, ``to_cm``,
+  ``jacobian`` (``dOmega_lab / dOmega_cm``, new), ``dsigma_to_cm`` and
+  ``dsigma_to_lab``, classical or exactly relativistic, vectorized over
+  energies. ``Reaction.to_lab_frame`` and ``to_cm_frame`` are removed:
+  v3's ``to_cm_frame`` took the lab energy where the c.m. energy belongs.
+  ``cm_to_lab_frame`` and ``lab_to_cm_frame`` keep their v3 signatures.
 * Removed: the reaction classes other than ``Reaction`` and
   ``ElasticReaction``, ``Particle`` (merged into ``Nucleus``) and the
   non-nuclear particles, and helpers nothing used (``get_params``,

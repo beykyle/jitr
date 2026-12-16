@@ -170,11 +170,24 @@ The interior wavefunctions are the symmetrized, flux-normalized
 
 ## Frame transforms
 
-`Reaction.to_lab_frame(theta_cm, *, Ecm, Q=None)` and
-`Reaction.to_cm_frame(theta_lab, *, Ecm, Q=None)` take the c.m. energy by
-keyword. v3 code that passed the lab energy positionally now fails loudly,
-instead of returning slightly wrong angles. `Q` defaults to the reaction's
-own Q-value.
+`Reaction.to_lab_frame` and `to_cm_frame` are replaced by `Reaction.boost`,
+which takes the entrance kinematics, so the c.m. energy is never confused
+with the lab energy (v3's `to_cm_frame` took `Elab` where `Ecm` belongs and
+returned slightly wrong angles):
+
+| v3 | v4 |
+|---|---|
+| `rxn.to_lab_frame(theta_cm, Ecm, Q)` | `rxn.boost(rxn.kinematics(Elab), Q).to_lab(theta_cm)` |
+| `rxn.to_cm_frame(theta_lab, Elab, Q)` | `rxn.boost(rxn.kinematics(Elab), Q).to_cm(theta_lab)` |
+
+`Q` defaults to the reaction's own. The boost also gives the solid-angle
+Jacobian `jacobian(theta_cm)` and transforms cross sections,
+`dsigma_to_cm(xs_lab, theta_lab)` and `dsigma_to_lab(xs_cm, theta_cm)`;
+`rxn.boost(kin, relativistic=True)` uses exact two-body kinematics. Energy
+grids broadcast: outputs are `(NE, Nθ)`. Invalid entries (closed channels,
+angles outside [0, 180], lab -> c.m. where the map is double valued) are NaN;
+`boost.check()` raises instead. `jitr.utils.kinematics.cm_to_lab_frame` and
+`lab_to_cm_frame` keep their v3 signatures.
 
 ## Smaller removals
 
