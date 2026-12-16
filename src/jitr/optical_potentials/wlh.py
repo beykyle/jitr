@@ -292,7 +292,8 @@ def calculate_params(
     Args:
         projectile: tuple (A, Z) of the projectile.
         target: tuple (A, Z) of the target.
-        Elab: Laboratory energy in MeV.
+        Elab: Laboratory energy in MeV, a scalar or an array (element-wise,
+            e.g. a column `(NE, 1)` on an energy grid).
         uv0, uv1, ..., aso1: Parameters of the WLH potential. See
             `Whitehead et al., 2021
             <https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.127.182502>`_

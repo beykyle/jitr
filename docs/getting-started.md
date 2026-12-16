@@ -87,6 +87,10 @@ The [quickstart example](/examples/notebooks/quickstart) gives a fast end-to-end
 - defining a parametric interaction potential and calculating a cross section
 - fitting the potential parameters to real experimental data
 
+Next, [Write your own energy-dependent optical potential](/examples/notebooks/custom_energy_dependent_omp)
+shows how to write an optical model as a subclass of `SingleChannelOpticalModel`
+and compute observables, such as the neutron total cross section, over a whole grid of energies at once.
+
 ## API reference and development
 
 Use the [API reference](api/index.md) for detailed documentation of the codebase.

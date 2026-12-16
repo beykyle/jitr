@@ -166,7 +166,8 @@ def calculate_params(
     Args:
         projectile: tuple (Ap, Zp) of the projectile.
         target: tuple (A, Z) of the target.
-        Elab: Laboratory energy of the projectile in MeV.
+        Elab: Laboratory energy of the projectile in MeV, a scalar or an
+            array (element-wise, e.g. a column `(NE, 1)` on an energy grid).
         V0, Ve, ..., rc_0: Parameters for the Chapel-Hill optical model
             potential. See Table V and the Appendix of `Pruitt et al., 2023
             <https://journals.aps.org/prc/pdf/10.1103/PhysRevC.107.014602>`_

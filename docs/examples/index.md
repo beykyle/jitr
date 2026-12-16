@@ -10,6 +10,7 @@ Every notebook also runs in [Google Colab](https://colab.research.google.com/): 
 :titlesonly:
 
 /examples/notebooks/quickstart
+/examples/notebooks/custom_energy_dependent_omp
 /examples/notebooks/reaction
 /examples/notebooks/example_jlm
 /examples/notebooks/kd03_neutron_dxs_demo
@@ -34,6 +35,9 @@ Every notebook also runs in [Google Colab](https://colab.research.google.com/): 
 - [Quickstart](/examples/notebooks/quickstart)
   builds a workspace for $\alpha$ + $^{44}$Ca, defines a parametric optical potential, and fits it to real elastic scattering data, all in under a minute.
   [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/quickstart.ipynb)
+- [Write your own energy-dependent optical potential](/examples/notebooks/custom_energy_dependent_omp)
+  writes a small neutron optical potential as a subclass of `SingleChannelOpticalModel`, plots its depths against KD03, evaluates it on a grid of energies at once, and computes and fits the $n$ + $^{208}$Pb total cross section from 1 to 200 MeV against EXFOR data.
+  [![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/beykyle/jitr/blob/main/examples/notebooks/custom_energy_dependent_omp.ipynb)
 
 
 

@@ -354,7 +354,8 @@ def calculate_params(
     Args:
         projectile: tuple (Ap, Zp) of the projectile.
         target: tuple (A, Z) of the target.
-        Elab: Laboratory energy of the projectile in MeV.
+        Elab: Laboratory energy of the projectile in MeV, a scalar or an
+            array (element-wise, e.g. a column `(NE, 1)` on an energy grid).
         Ef_0: Base Fermi energy.
         Ef_A: Atomic mass number modifier for Fermi energy.
         v1_0, v1_asymm, ..., rc_A2: Parameters for the Koning-Delaroche

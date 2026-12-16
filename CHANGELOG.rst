@@ -29,7 +29,11 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   ``(NE, N)`` terms for a workspace over the same energies, in one
   evaluation with the energies broadcast against the radial grid. A custom
   ``SingleChannelOpticalModel`` writes ``evaluate`` element-wise in the
-  energy (``where``, not ``if``);
+  energy (``where``, not ``if``): its docstring has a "Writing a model"
+  section, and the new notebook ``custom_energy_dependent_omp`` writes one
+  and computes and fits the n + 208Pb total cross section over an energy grid. Calling a model
+  broadcasts every term to the radial grid at one energy as well, so a model
+  may return a scalar (e.g. ``0.0`` for no Coulomb);
   ``elastic.Workspace.at_angles`` reuses a solver for new angles.
 * ``block_sizes`` solves groups of J^pi blocks each padded only to its own
   largest block (opt-in; one compiled solve per group). Batches of
