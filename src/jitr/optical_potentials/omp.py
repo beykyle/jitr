@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import dataclasses
+import json
 
 import numpy as np
 
@@ -79,14 +80,15 @@ def _broadcast(term, shape):
     return np.array(full) if xp is np else full
 
 
-def posterior_samples(directory: str, count: int, load) -> np.ndarray:
-    """Parameter samples ``data_dir/directory/{0..count-1}/parameters.json``,
-    one row each, read by ``load(path)`` (a model's ``Global``)."""
-    paths = (data_dir / directory / str(i) / "parameters.json" for i in range(count))
-    return np.array([list(load(path).params.values()) for path in paths])
+def posterior_samples(name: str, load) -> np.ndarray:
+    """Parameter samples from ``data_dir/{name}.json``, a JSON array with one
+    record per sample, one row each, read by ``load(record)`` (a model's
+    ``Global``)."""
+    records = json.loads((data_dir / f"{name}.json").read_text())
+    return np.array([list(load(record).params.values()) for record in records])
 
 
-def posterior_directory(model: str, posterior: str) -> str:
+def posterior_name(model: str, posterior: str) -> str:
     """``f"{model}Federal"`` or ``f"{model}Democratic"`` from a posterior name."""
     if posterior not in ("federal", "democratic"):
         raise ValueError("posterior must be either 'federal' or 'democratic'")

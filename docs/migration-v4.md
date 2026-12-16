@@ -200,6 +200,8 @@ angles outside [0, 180], lab -> c.m. where the map is double valued) are NaN;
 | `these_things_are_all_nuclei` | gone |
 | `Reaction.Ef`, `threshold` could be `None` | always floats |
 | `Global.get_params(A, Z, Elab)` (KDUQ, CHUQ, WLH) | `calculate_params(projectile, (A, Z), Elab, *model.params.values())` |
+| flat parameter files `{"KDHartreeFock_V1_0": ...}` (omplib layout) in `kduq.Global`, `chuq.Global`, `wlh.Global` | nested files only, `{"KDHartreeFock": {"V1_0": ...}}`; convert by splitting each key at its first `_` |
+| posterior directories `data/KDUQFederal/{i}/parameters.json` (also `KDUQDemocratic`, `CHUQFederal`, `CHUQDemocratic`, `WLHSamples`) | one records file per posterior, `data/KDUQFederal.json`: a JSON array, entry `i` is sample `i`; `kduq.Global(projectile, record=records[i])`, or `kduq.get_samples(projectile, posterior)` for all of them |
 | `free_solutions.H_plus(s, l, eta)`, `H_minus`, `H_plus_prime`, `H_minus_prime` | `coulomb_hankel_table(s, eta, l)`, fields `Hp`, `Hm`, `Hpp`, `Hmp` at index `l` |
 | `density.proton_density(A, Z, r)`, `neutron_density`, `matter_density` | `density.density_table(A, Z).proton_density(r)` etc. |
 | `density.read_rad_file`, `write_density_npz` | `scripts/convert_density_tables.py` |

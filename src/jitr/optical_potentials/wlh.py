@@ -49,7 +49,7 @@ def get_samples(projectile: tuple[int, int]) -> np.ndarray:
             neutron and (1, 1) for proton.
     """
     return posterior_samples(
-        "WLHSamples", NUM_POSTERIOR_SAMPLES, lambda path: Global(projectile, path)
+        "WLHSamples", lambda record: Global(projectile, record=record)
     )
 
 
@@ -109,14 +109,22 @@ def central(
 class Global:
     r"""Global optical potential in WLH form."""
 
-    def __init__(self, projectile: tuple, param_fpath: Path | None = None):
+    def __init__(
+        self,
+        projectile: tuple,
+        param_fpath: Path | None = None,
+        record: dict | None = None,
+    ):
         r"""
         Args:
             projectile: Neutron or proton as ``(A, Z)`` tuple.
             param_fpath: Path to JSON file encoding parameter values.
                 Defaults to ``data/WLH_mean.json``.
+            record: One decoded parameter record, in the layout of the JSON
+                file, used instead of ``param_fpath``; e.g. one entry of a
+                posterior file such as ``data/WLHSamples.json``.
         """
-        if param_fpath is None:
+        if param_fpath is None and record is None:
             param_fpath = data_dir / "WLH_mean.json"
 
         if projectile == (1, 0):
@@ -132,105 +140,59 @@ class Global:
         self.projectile = projectile
 
         self.param_fpath = param_fpath
-        with open(self.param_fpath) as f:
-            data = json.load(f)
+        data = (
+            record if record is not None else json.loads(Path(param_fpath).read_text())
+        )
 
-            if "WLHReal" in data:
-                self.params["uv0"] = data["WLHReal"]["V0" + tag]
-                self.params["uv1"] = data["WLHReal"]["V1" + tag]
-                self.params["uv2"] = data["WLHReal"]["V2" + tag]
-                self.params["uv3"] = data["WLHReal"]["V3" + tag]
-                self.params["uv4"] = data["WLHReal"]["V4" + tag]
-                self.params["uv5"] = data["WLHReal"]["V5" + tag]
-                self.params["uv6"] = data["WLHReal"]["V6" + tag]
-                self.params["rv0"] = data["WLHReal"]["r0" + tag]
-                self.params["rv1"] = data["WLHReal"]["r1" + tag]
-                self.params["rv2"] = data["WLHReal"]["r2" + tag]
-                self.params["rv3"] = data["WLHReal"]["r3" + tag]
-                self.params["av0"] = data["WLHReal"]["a0" + tag]
-                self.params["av1"] = data["WLHReal"]["a1" + tag]
-                self.params["av2"] = data["WLHReal"]["a2" + tag]
-                self.params["av3"] = data["WLHReal"]["a3" + tag]
-                self.params["av4"] = data["WLHReal"]["a4" + tag]
-                self.params["uw0"] = data["WLHImagVolume"]["W0" + tag]
-                self.params["uw1"] = data["WLHImagVolume"]["W1" + tag]
-                self.params["uw2"] = data["WLHImagVolume"]["W2" + tag]
-                self.params["uw3"] = data["WLHImagVolume"]["W3" + tag]
-                self.params["uw4"] = data["WLHImagVolume"]["W4" + tag]
-                self.params["rw0"] = data["WLHImagVolume"]["r0" + tag]
-                self.params["rw1"] = data["WLHImagVolume"]["r1" + tag]
-                self.params["rw2"] = data["WLHImagVolume"]["r2" + tag]
-                self.params["rw3"] = data["WLHImagVolume"]["r3" + tag]
-                self.params["rw4"] = data["WLHImagVolume"]["r4" + tag]
-                self.params["rw5"] = data["WLHImagVolume"]["r5" + tag]
-                self.params["aw0"] = data["WLHImagVolume"]["a0" + tag]
-                self.params["aw1"] = data["WLHImagVolume"]["a1" + tag]
-                self.params["aw2"] = data["WLHImagVolume"]["a2" + tag]
-                self.params["aw3"] = data["WLHImagVolume"]["a3" + tag]
-                self.params["aw4"] = data["WLHImagVolume"]["a4" + tag]
-                self.params["ud0"] = data["WLHImagSurface"]["W0" + tag]
-                self.params["ud1"] = data["WLHImagSurface"]["W1" + tag]
-                self.params["ud3"] = data["WLHImagSurface"]["W2" + tag]
-                self.params["ud4"] = data["WLHImagSurface"]["W3" + tag]
-                self.params["rd0"] = data["WLHImagSurface"]["r0" + tag]
-                self.params["rd1"] = data["WLHImagSurface"]["r1" + tag]
-                self.params["rd2"] = data["WLHImagSurface"]["r2" + tag]
-                self.params["ad0"] = data["WLHImagSurface"]["a0" + tag]
-                self.params["uso0"] = data["WLHRealSpinOrbit"]["V0" + tag]
-                self.params["uso1"] = data["WLHRealSpinOrbit"]["V1" + tag]
-                self.params["rso0"] = data["WLHRealSpinOrbit"]["r0" + tag]
-                self.params["rso1"] = data["WLHRealSpinOrbit"]["r1" + tag]
-                self.params["aso0"] = data["WLHRealSpinOrbit"]["a0" + tag]
-                self.params["aso1"] = data["WLHRealSpinOrbit"]["a1" + tag]
-            elif f"WLHRealSpinOrbit_a1{tag}" in data:
-                self.params["uv0"] = data["WLHReal_V0" + tag]
-                self.params["uv1"] = data["WLHReal_V1" + tag]
-                self.params["uv2"] = data["WLHReal_V2" + tag]
-                self.params["uv3"] = data["WLHReal_V3" + tag]
-                self.params["uv4"] = data["WLHReal_V4" + tag]
-                self.params["uv5"] = data["WLHReal_V5" + tag]
-                self.params["uv6"] = data["WLHReal_V6" + tag]
-                self.params["rv0"] = data["WLHReal_r0" + tag]
-                self.params["rv1"] = data["WLHReal_r1" + tag]
-                self.params["rv2"] = data["WLHReal_r2" + tag]
-                self.params["rv3"] = data["WLHReal_r3" + tag]
-                self.params["av0"] = data["WLHReal_a0" + tag]
-                self.params["av1"] = data["WLHReal_a1" + tag]
-                self.params["av2"] = data["WLHReal_a2" + tag]
-                self.params["av3"] = data["WLHReal_a3" + tag]
-                self.params["av4"] = data["WLHReal_a4" + tag]
-                self.params["uw0"] = data["WLHImagVolume_W0" + tag]
-                self.params["uw1"] = data["WLHImagVolume_W1" + tag]
-                self.params["uw2"] = data["WLHImagVolume_W2" + tag]
-                self.params["uw3"] = data["WLHImagVolume_W3" + tag]
-                self.params["uw4"] = data["WLHImagVolume_W4" + tag]
-                self.params["rw0"] = data["WLHImagVolume_r0" + tag]
-                self.params["rw1"] = data["WLHImagVolume_r1" + tag]
-                self.params["rw2"] = data["WLHImagVolume_r2" + tag]
-                self.params["rw3"] = data["WLHImagVolume_r3" + tag]
-                self.params["rw4"] = data["WLHImagVolume_r4" + tag]
-                self.params["rw5"] = data["WLHImagVolume_r5" + tag]
-                self.params["aw0"] = data["WLHImagVolume_a0" + tag]
-                self.params["aw1"] = data["WLHImagVolume_a1" + tag]
-                self.params["aw2"] = data["WLHImagVolume_a2" + tag]
-                self.params["aw3"] = data["WLHImagVolume_a3" + tag]
-                self.params["aw4"] = data["WLHImagVolume_a4" + tag]
-                self.params["ud0"] = data["WLHImagSurface_W0" + tag]
-                self.params["ud1"] = data["WLHImagSurface_W1" + tag]
-                self.params["ud3"] = data["WLHImagSurface_W2" + tag]
-                self.params["ud4"] = data["WLHImagSurface_W3" + tag]
-                self.params["rd0"] = data["WLHImagSurface_r0" + tag]
-                self.params["rd1"] = data["WLHImagSurface_r1" + tag]
-                self.params["rd2"] = data["WLHImagSurface_r2" + tag]
-                self.params["ad0"] = data["WLHImagSurface_a0" + tag]
-                self.params["uso0"] = data["WLHRealSpinOrbit_V0" + tag]
-                self.params["uso1"] = data["WLHRealSpinOrbit_V1" + tag]
-                self.params["rso0"] = data["WLHRealSpinOrbit_r0" + tag]
-                self.params["rso1"] = data["WLHRealSpinOrbit_r1" + tag]
-                self.params["aso0"] = data["WLHRealSpinOrbit_a0" + tag]
-                self.params["aso1"] = data["WLHRealSpinOrbit_a1" + tag]
-            else:
-                raise ValueError("Unrecognized parameter file format for WLH!")
+        if "WLHReal" in data:
+            self.params["uv0"] = data["WLHReal"]["V0" + tag]
+            self.params["uv1"] = data["WLHReal"]["V1" + tag]
+            self.params["uv2"] = data["WLHReal"]["V2" + tag]
+            self.params["uv3"] = data["WLHReal"]["V3" + tag]
+            self.params["uv4"] = data["WLHReal"]["V4" + tag]
+            self.params["uv5"] = data["WLHReal"]["V5" + tag]
+            self.params["uv6"] = data["WLHReal"]["V6" + tag]
+            self.params["rv0"] = data["WLHReal"]["r0" + tag]
+            self.params["rv1"] = data["WLHReal"]["r1" + tag]
+            self.params["rv2"] = data["WLHReal"]["r2" + tag]
+            self.params["rv3"] = data["WLHReal"]["r3" + tag]
+            self.params["av0"] = data["WLHReal"]["a0" + tag]
+            self.params["av1"] = data["WLHReal"]["a1" + tag]
+            self.params["av2"] = data["WLHReal"]["a2" + tag]
+            self.params["av3"] = data["WLHReal"]["a3" + tag]
+            self.params["av4"] = data["WLHReal"]["a4" + tag]
+            self.params["uw0"] = data["WLHImagVolume"]["W0" + tag]
+            self.params["uw1"] = data["WLHImagVolume"]["W1" + tag]
+            self.params["uw2"] = data["WLHImagVolume"]["W2" + tag]
+            self.params["uw3"] = data["WLHImagVolume"]["W3" + tag]
+            self.params["uw4"] = data["WLHImagVolume"]["W4" + tag]
+            self.params["rw0"] = data["WLHImagVolume"]["r0" + tag]
+            self.params["rw1"] = data["WLHImagVolume"]["r1" + tag]
+            self.params["rw2"] = data["WLHImagVolume"]["r2" + tag]
+            self.params["rw3"] = data["WLHImagVolume"]["r3" + tag]
+            self.params["rw4"] = data["WLHImagVolume"]["r4" + tag]
+            self.params["rw5"] = data["WLHImagVolume"]["r5" + tag]
+            self.params["aw0"] = data["WLHImagVolume"]["a0" + tag]
+            self.params["aw1"] = data["WLHImagVolume"]["a1" + tag]
+            self.params["aw2"] = data["WLHImagVolume"]["a2" + tag]
+            self.params["aw3"] = data["WLHImagVolume"]["a3" + tag]
+            self.params["aw4"] = data["WLHImagVolume"]["a4" + tag]
+            self.params["ud0"] = data["WLHImagSurface"]["W0" + tag]
+            self.params["ud1"] = data["WLHImagSurface"]["W1" + tag]
+            self.params["ud3"] = data["WLHImagSurface"]["W2" + tag]
+            self.params["ud4"] = data["WLHImagSurface"]["W3" + tag]
+            self.params["rd0"] = data["WLHImagSurface"]["r0" + tag]
+            self.params["rd1"] = data["WLHImagSurface"]["r1" + tag]
+            self.params["rd2"] = data["WLHImagSurface"]["r2" + tag]
+            self.params["ad0"] = data["WLHImagSurface"]["a0" + tag]
+            self.params["uso0"] = data["WLHRealSpinOrbit"]["V0" + tag]
+            self.params["uso1"] = data["WLHRealSpinOrbit"]["V1" + tag]
+            self.params["rso0"] = data["WLHRealSpinOrbit"]["r0" + tag]
+            self.params["rso1"] = data["WLHRealSpinOrbit"]["r1" + tag]
+            self.params["aso0"] = data["WLHRealSpinOrbit"]["a0" + tag]
+            self.params["aso1"] = data["WLHRealSpinOrbit"]["a1" + tag]
+        else:
+            raise ValueError("Unrecognized parameter file format for WLH!")
 
 
 def calculate_params(
