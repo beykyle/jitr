@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 import dataclasses
-import functools
 
 import numpy as np
 
@@ -22,52 +21,14 @@ from .potential_forms import (
 )
 
 
-def energy_grid(evaluate):
-    """Let ``evaluate`` take kinematics over an energy grid.
-
-    With scalar kinematics, ``evaluate`` is called as is. With kinematics
-    over ``NE`` energies (``Reaction.kinematics(np.array([...]))``), it is
-    called once per energy and every returned term is stacked to
-    ``(NE, *rgrid.shape)``, ready for :class:`jitr.xs.coupled.Potential` on a
-    workspace over the same energies. ``rgrid`` may have any shape, e.g.
-    ``(N, N)`` for the arguments of a nonlocal form. The models themselves
-    only ever see one energy.
-    """
-
-    @functools.wraps(evaluate)
-    def wrapper(self, rgrid, reaction, kinematics, *params):
-        if np.ndim(kinematics.Elab) != 1:
-            return evaluate(self, rgrid, reaction, kinematics, *params)
-        # the kinematic fields that vary with energy
-        names = [field.name for field in dataclasses.fields(kinematics)]
-        by_energy = [name for name in names if np.ndim(getattr(kinematics, name)) == 1]
-        per_energy = []
-        for energy in range(np.size(kinematics.Elab)):
-            values = {name: getattr(kinematics, name)[energy] for name in by_energy}
-            at_energy = dataclasses.replace(kinematics, **values)
-            per_energy.append(evaluate(self, rgrid, reaction, at_energy, *params))
-        # each term (central, spin-orbit, Coulomb) stacked over energies;
-        # scalar terms (e.g. no Coulomb) broadcast to the grid first
-        return tuple(
-            _stack([_xp(term).broadcast_to(term, np.shape(rgrid)) for term in terms])
-            for terms in zip(*per_energy, strict=True)
-        )
-
-    return wrapper
-
-
-def _stack(terms):
-    """One array ``(NE, ...)`` from per-energy terms: a writable numpy array,
-    or a jax array if any term is one."""
-    return _xp(*terms).stack(terms)
-
-
 class SingleChannelOpticalModel:
     """Base class for local single-channel optical potentials.
 
-    Subclasses implement :meth:`evaluate`; decorated with :func:`energy_grid`,
-    it accepts kinematics at one energy (terms shaped like ``rgrid``) or over
-    an energy grid (terms ``(NE, *rgrid.shape)``).
+    Subclasses implement :meth:`evaluate` at one energy, written element-wise
+    in the energy (``where``, not ``if``, for energy-dependent branches).
+    Calling the model with kinematics over ``NE`` energies then evaluates it
+    once, with the energies along a leading axis broadcast against ``rgrid``,
+    and returns terms ``(NE, *rgrid.shape)``.
     """
 
     def __init__(self, params: list[str]) -> None:
@@ -81,8 +42,9 @@ class SingleChannelOpticalModel:
         kinematics: kinematics.ChannelKinematics,
         *params: float,
     ) -> tuple[PotentialArray, PotentialArray, PotentialArray | ArrayOrScalar]:
-        """Evaluate central, spin-orbit, and Coulomb terms on ``rgrid``, at one
-        energy or, with :func:`energy_grid`, over an energy grid."""
+        """Evaluate central, spin-orbit, and Coulomb terms on ``rgrid``: at one
+        energy, or with the energy-dependent kinematics broadcast against
+        ``rgrid`` (as :meth:`__call__` passes them for an energy grid)."""
         raise NotImplementedError("Subclasses must implement the evaluate method.")
 
     def __call__(
@@ -92,7 +54,27 @@ class SingleChannelOpticalModel:
         kinematics: kinematics.ChannelKinematics,
         *params: float,
     ) -> tuple[PotentialArray, PotentialArray, PotentialArray | ArrayOrScalar]:
-        return self.evaluate(rgrid, reaction, kinematics, *params)
+        if np.ndim(kinematics.Elab) != 1:
+            return self.evaluate(rgrid, reaction, kinematics, *params)
+        # one evaluation, with the energies along a leading axis of the grid
+        column = (-1,) + (1,) * np.ndim(rgrid)
+        by_energy = {
+            field.name: _xp(value).reshape(value, column)
+            for field in dataclasses.fields(kinematics)
+            if np.ndim(value := getattr(kinematics, field.name)) == 1
+        }
+        at_energies = dataclasses.replace(kinematics, **by_energy)
+        terms = self.evaluate(rgrid, reaction, at_energies, *params)
+        # terms without energy dependence (e.g. Coulomb) fill the energy axis
+        shape = (np.size(kinematics.Elab), *np.shape(rgrid))
+        return tuple(_broadcast(term, shape) for term in terms)
+
+
+def _broadcast(term, shape):
+    """``term`` broadcast to ``shape``: a writable numpy array, or a jax array."""
+    xp = _xp(term)
+    full = xp.broadcast_to(term, shape)
+    return np.array(full) if xp is np else full
 
 
 def posterior_samples(directory: str, count: int, load) -> np.ndarray:
@@ -171,7 +153,6 @@ class LocalOpticalPotential(SingleChannelOpticalModel):
             return target_mass ** (1 / 3) + projectile_mass ** (1 / 3)
         return target_mass ** (1 / 3)
 
-    @energy_grid
     def evaluate(  # type: ignore[override]
         self,
         rgrid: ArrayOrScalar,

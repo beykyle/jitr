@@ -26,7 +26,10 @@ see ``docs/migration-v4.md`` for a table mapping the v3 API onto v4.
   the channel classes are removed; ``jitr.rmatrix`` holds the mesh and the
   solution of one block.
 * The built-in optical potentials evaluate over an energy grid, returning
-  ``(NE, N)`` terms for a workspace over the same energies;
+  ``(NE, N)`` terms for a workspace over the same energies, in one
+  evaluation with the energies broadcast against the radial grid. A custom
+  ``SingleChannelOpticalModel`` writes ``evaluate`` element-wise in the
+  energy (``where``, not ``if``);
   ``elastic.Workspace.at_angles`` reuses a solver for new angles.
 * ``block_sizes`` solves groups of J^pi blocks each padded only to its own
   largest block (opt-in; one compiled solve per group). Batches of

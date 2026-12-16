@@ -18,7 +18,7 @@ from scipy.special import exp1, expi
 from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..reactions.reaction import Reaction
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, energy_grid
+from .omp import SingleChannelOpticalModel
 from .potential_forms import (
     _complex,
     coulomb_charged_sphere,
@@ -355,14 +355,14 @@ def calculate_params(
     Ec = coulomb_correction(Z * Zp, RC) if is_proton else 0.0
     delta_E = Ecm - Ec - Ef
 
-    V0 = float(V_depth(delta_E, v0, v1))
-    Vso = float(Vso_depth(delta_E, vso0, v1))
-    Wv = float(Wv_depth(delta_E, wv0, wv1))
-    Ws = float(Ws_depth(delta_E, ws0, ws1, ws2))
-    Wso = float(Wso_depth(delta_E, wso0, wso1))
-    Delta_Vv = float(Delta_Vv_depth(delta_E, wv0, wv1))
-    Delta_Vso = float(Delta_Vso_depth(delta_E, wso0, wso1))
-    Delta_Vs = float(Delta_Vs_depth(delta_E, ws0, ws1, ws2))
+    V0 = V_depth(delta_E, v0, v1)
+    Vso = Vso_depth(delta_E, vso0, v1)
+    Wv = Wv_depth(delta_E, wv0, wv1)
+    Ws = Ws_depth(delta_E, ws0, ws1, ws2)
+    Wso = Wso_depth(delta_E, wso0, wso1)
+    Delta_Vv = Delta_Vv_depth(delta_E, wv0, wv1)
+    Delta_Vso = Delta_Vso_depth(delta_E, wso0, wso1)
+    Delta_Vs = Delta_Vs_depth(delta_E, ws0, ws1, ws2)
 
     central_params = (
         V0,
@@ -476,7 +476,6 @@ class DOM(SingleChannelOpticalModel):
     def __init__(self) -> None:
         super().__init__(params=get_param_names())
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: ArrayOrScalar,

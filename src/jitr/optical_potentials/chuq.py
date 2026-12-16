@@ -20,7 +20,6 @@ from ..reactions.reaction import Reaction
 from ..utils.kinematics import ChannelKinematics
 from .omp import (
     SingleChannelOpticalModel,
-    energy_grid,
     posterior_directory,
     posterior_samples,
 )
@@ -302,7 +301,6 @@ class CHUQ(SingleChannelOpticalModel):
     def __init__(self):
         super().__init__(params=get_param_names())
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: float | np.ndarray,

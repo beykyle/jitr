@@ -18,9 +18,10 @@ from ..data import data_dir
 from ..reactions import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, energy_grid, posterior_samples
+from .omp import SingleChannelOpticalModel, posterior_samples
 from .potential_forms import (
     _complex,
+    _xp,
     coulomb_charged_sphere,
     thomas_safe,
     woods_saxon_prime_safe,
@@ -329,15 +330,17 @@ def calculate_params(
     rw = rw0 + (rw1 + rw2 * A) / (rw3 + A + rw4 * Elab) + rw5 * Elab**2
     aw = aw0 - (aw1 * Elab) / (-aw2 - Elab) + (aw3 - aw4 * Elab) * asym_factor
 
-    if (projectile == (1, 0) and Elab < 40) or (
-        projectile == (1, 1) and Elab < 20 and A > 100
-    ):
-        # In the paper this is positive, which is probably a typo
-        # as the potential is absorptive (see the canceling minus signs in
-        # the central function above).
-        ud = -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor)
+    # surface absorption only at low energy (element-wise, for energy grids)
+    if projectile == (1, 0):
+        surface_absorbs = Elab < 40
     else:
-        ud = 0
+        surface_absorbs = (Elab < 20) & (A > 100)
+    # In the paper this is positive, which is probably a typo
+    # as the potential is absorptive (see the canceling minus signs in
+    # the central function above).
+    ud = _xp(Elab).where(
+        surface_absorbs, -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor), 0.0
+    )
 
     rd = rd0 - rd2 * Elab - rd1 * A ** (-1.0 / 3)
     ad = ad0
@@ -379,7 +382,6 @@ class WLH(SingleChannelOpticalModel):
         )
         self.projectile = projectile
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: float | npt.NDArray[np.float64],

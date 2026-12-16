@@ -96,7 +96,7 @@ def test_jlmb_spin_orbit_matches_kduq_sign() -> None:
     jlmb = built.xs_kwargs["potential"]
 
     r = np.asarray(ws.r)
-    central, spin_orbit, _ = kduq.KDUQ((1, 0)).evaluate(
+    central, spin_orbit, _ = kduq.KDUQ((1, 0))(
         r, ws.reaction, ws.kinematics, *kduq.get_kd03((1, 0))
     )
     central = np.asarray(central).reshape(-1, r.size)[0]

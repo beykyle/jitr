@@ -20,7 +20,6 @@ from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
 from .omp import (
     SingleChannelOpticalModel,
-    energy_grid,
     posterior_directory,
     posterior_samples,
 )
@@ -473,7 +472,6 @@ class KDUQ(SingleChannelOpticalModel):
         super().__init__(params=get_param_names(projectile))
         self.projectile = projectile
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: float | np.ndarray,
