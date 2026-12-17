@@ -12,7 +12,8 @@ from .._types import ComplexArray, FloatArray
 
 
 class CoulombHankelTable(NamedTuple):
-    """Coulomb-Hankel functions ``H± = G ± iF`` and derivatives for ``l = 0..lmax``."""
+    r"""Coulomb-Hankel functions :math:`H^\pm = G \pm iF` and derivatives for
+    ``l = 0..lmax``."""
 
     Hp: ComplexArray
     Hm: ComplexArray
@@ -50,13 +51,14 @@ def _coulomb_recurrence_table(
     assert lmax >= 1
     n = lmax + 1
 
-    def a(L):  # coefficient of u_{L+1}
+    # A&S 14.2.3: a(L) u_{L+1} = b(L) u_L - c(L) u_{L-1}
+    def a(L):
         return L * np.sqrt((L + 1) ** 2 + eta**2)
 
-    def b(L):  # coefficient of u_L
+    def b(L):
         return (2 * L + 1) * (eta + L * (L + 1) / rho)
 
-    def c(L):  # coefficient of u_{L-1}
+    def c(L):
         return (L + 1) * np.sqrt(L**2 + eta**2)
 
     F0, G0 = _coulomb_FG(rho, eta, 0)
@@ -91,9 +93,11 @@ def _derivative_table(u: FloatArray, rho: float, eta: float) -> FloatArray:
     Abramowitz & Stegun 14.2.1 applied to a table of ``F`` or ``G``.
     """
     L = np.arange(u.size - 1, dtype=np.float64)
-    return ((L + 1) / rho + eta / (L + 1)) * u[:-1] - np.sqrt(
+    # u'_L = ((L+1)/rho + eta/(L+1)) u_L - sqrt(1 + eta^2/(L+1)^2) u_{L+1}
+    u_L, u_next = u[:-1], u[1:]
+    return ((L + 1) / rho + eta / (L + 1)) * u_L - np.sqrt(
         1 + eta**2 / (L + 1) ** 2
-    ) * u[1:]
+    ) * u_next
 
 
 def coulomb_hankel_table(
@@ -117,38 +121,17 @@ def coulomb_hankel_table(
     F, G = F[: lmax + 1], G[: lmax + 1]
     bad = np.flatnonzero(np.abs(Fp * G - F * Gp - 1.0) > wronskian_tol)
     for l in bad.tolist():
-        pair = np.array([_coulomb_FG(rho, eta, l), _coulomb_FG(rho, eta, l + 1)])
-        F[l], G[l] = pair[0]
-        Fp[l], Gp[l] = (
-            _derivative_table(pair[:, 0], rho, eta)[0],
-            _derivative_table(pair[:, 1], rho, eta)[0],
-        )
+        # (F, G) at l and l + 1 from mpmath, enough for the derivative at l
+        FG = np.array([_coulomb_FG(rho, eta, l), _coulomb_FG(rho, eta, l + 1)])
+        F[l], G[l] = FG[0]
+        Fp[l] = _derivative_table(FG[:, 0], rho, eta)[0]
+        Gp[l] = _derivative_table(FG[:, 1], rho, eta)[0]
     return CoulombHankelTable(
         Hp=(G + 1j * F).astype(np.complex128),
         Hm=(G - 1j * F).astype(np.complex128),
         Hpp=(Gp + 1j * Fp).astype(np.complex128),
         Hmp=(Gp - 1j * Fp).astype(np.complex128),
     )
-
-
-def H_plus(s: float, l: int, eta: float) -> complex:
-    """Return the outgoing Coulomb-Hankel function ``G + iF`` at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hp[l])
-
-
-def H_minus(s: float, l: int, eta: float) -> complex:
-    """Return the incoming Coulomb-Hankel function ``G - iF`` at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hm[l])
-
-
-def H_plus_prime(s: float, l: int, eta: float) -> complex:
-    """Return the derivative of the outgoing Coulomb-Hankel function at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hpp[l])
-
-
-def H_minus_prime(s: float, l: int, eta: float) -> complex:
-    """Return the derivative of the incoming Coulomb-Hankel function at ``s``."""
-    return complex(coulomb_hankel_table(s, eta, l).Hmp[l])
 
 
 def whittaker_log_derivative(l: int, eta: float, z: float) -> float:

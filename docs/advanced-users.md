@@ -53,6 +53,31 @@ uv run --group docs sphinx-build -W -b html docs docs/_build/html
 The notebooks rendered on the site are copies of the ones in
 `examples/notebooks/`, kept under `docs/examples/notebooks/`.
 
+## Notation in the code
+
+The core modules (`rmatrix`, `xs.coupled`, `xs.amplitudes`, `xs.elastic`,
+`xs.quasielastic_pn`, `reactions.system`) use one name for each concept.
+
+| Concept | Name |
+|---|---|
+| level (target state and partition) | `alpha`, `alpha_p` for a second one |
+| channel within a J^pi block | `c`, `cp` for a second one (c') |
+| J^pi block | `block`; the `Blocks` arrays are indexed `[block, c]` |
+| energy index | `energy` |
+| mesh points | `n`, `m` |
+| list of levels, one level | `levels`, `level` |
+| channel radius | `a` inside the math (`rmatrix`, `asymptotics`); `channel_radius_fm` in constructors |
+| open-channel mask | `is_open` (also `coupled.Workspace.is_open`) |
+| entrance and exit quantum numbers | `l, j, s, I, m, M` and `lp, jp, sp, Ip, mp, Mp` |
+| channel pairs of a transition | `pair_block, pair_exit, pair_entrance` |
+| shapes | `NE` energies, `NB` blocks, `nch` channels per block, `N` mesh points, `Ntheta` angles |
+| kinematics | `kinematics`, `kinematics_entrance`, `kinematics_exit` |
+
+Capitals are the matrices of the papers the code cites: `A`, `R`, `S`, `Z`,
+`M`, `H`, `K`, `F` and `C` (a coupling). Broadcasting and gathers go on their
+own named lines before the expression that uses them, and each non-obvious
+expression has a comment naming the equation it implements.
+
 ## Contributing
 
 Contributions are welcome. If you have improvements, bug fixes, or new

@@ -1,6 +1,7 @@
 """The ``relativistic`` flag on Reaction kinematics selects between the
 semi-relativistic (Ingemarsson, default) and non-relativistic prescriptions."""
 
+import jax
 import numpy as np
 
 from jitr.reactions.reaction import Reaction
@@ -15,7 +16,7 @@ E_IAS = 6.67
 
 
 def _assert_kinematics_equal(a, b):
-    np.testing.assert_allclose(list(a), list(b), rtol=0, atol=0)
+    np.testing.assert_allclose(jax.tree.leaves(a), jax.tree.leaves(b), rtol=0, atol=0)
 
 
 def test_entrance_lab_flag():

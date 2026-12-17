@@ -203,7 +203,7 @@ class DispersionSolver:
                 configuration.
 
         Returns:
-            Dispersion correction ``ΔV(r_grid, E)``.
+            Dispersion correction ``DeltaV(r_grid, E)``.
         """
 
         W_grid_array = np.ascontiguousarray(W_grid, dtype=np.float64)

@@ -1,5 +1,6 @@
 """Elastic workspace: observables, vectorization, autodiff and nonlocal terms."""
 
+import dataclasses
 from pathlib import Path
 
 import jax
@@ -17,7 +18,7 @@ from jitr.reactions import Reaction
 from jitr.xs.coupled import Potential
 from jitr.xs.elastic import Workspace
 
-GOLDENS = Path(__file__).parent / "characterization" / "data"
+GOLDENS = Path(__file__).parent / "data" / "v3_goldens"
 P48CA = Reaction(target=(48, 20), projectile=(1, 1), process="El")
 ANGLES = np.linspace(0.05, np.pi - 0.05, 40)
 
@@ -57,7 +58,7 @@ def test_observables_reproduce_v3_goldens(name):
         np.testing.assert_allclose(S[..., 0], d["splus"], atol=1e-11)
         np.testing.assert_allclose(S[:, 1:, 1], d["sminus"][:, 1:], atol=1e-11)
     else:
-        np.testing.assert_allclose(ws.rutherford[0], d["rutherford"], rtol=1e-12)
+        np.testing.assert_allclose(xs.rutherford[0], d["rutherford"], rtol=1e-12)
 
 
 def kd03(ws, kinematics):
@@ -78,7 +79,7 @@ def test_energy_grid_equals_single_energy_workspaces():
         kin1 = P48CA.kinematics(Ee)
         ws1 = Workspace(P48CA, kin1, 12.0, 25, 50, angles=ANGLES)
         xs1 = ws1.xs(kd03(ws1, kin1))
-        for a, b in zip(xs, xs1, strict=True):
+        for a, b in zip(jax.tree.leaves(xs), jax.tree.leaves(xs1), strict=True):
             np.testing.assert_allclose(a[e], b[0], rtol=1e-10, atol=1e-12)
 
 
@@ -87,7 +88,7 @@ def test_per_energy_angles_match_full_grid():
     kin = P48CA.kinematics(E)
     ws = Workspace(P48CA, kin, 12.0, 20, 40, angles=ANGLES)
     S = ws.smatrix(kd03(ws, kin))
-    ragged = ws.xs_from_smatrix(S, [ANGLES[::2], ANGLES[5:9]])
+    ragged = ws.xs_per_energy(S, [ANGLES[::2], ANGLES[5:9]])
     full = ws.xs_from_smatrix(S)
     np.testing.assert_allclose(ragged[0].dsdo[0], full.dsdo[0, ::2], rtol=1e-12)
     np.testing.assert_allclose(ragged[1].Ay[0], full.Ay[1, 5:9], rtol=1e-12)
@@ -99,7 +100,8 @@ def test_spin_table():
     ws = Workspace(alpha, alpha.kinematics(30.0), 10.0, 10, 30, angles=ANGLES)
     assert ws.s == 0 and ws.blocks.l.shape == (11, 1)
     central = -100 * woods_saxon_safe(ws.r, 4.5, 0.6)
-    assert np.all(ws.xs(Potential(central=central)).Ay == 0)
+    xs = ws.xs(Potential(central=central))
+    assert xs.Ay is None and xs.Q is None and xs.kq == ()
     with pytest.raises(ValueError):
         ws.smatrix(Potential(central=central, spin_orbit=0 * central))
     triton = Reaction(target=(40, 20), projectile=(3, 1), process="El")
@@ -284,7 +286,7 @@ def test_per_energy_angles_reuse_the_geometry(monkeypatch):
     monkeypatch.setattr(
         amplitudes, "transition_geometry", lambda *a: calls.append(a) or original(*a)
     )
-    ws.xs_from_smatrix(S, [ANGLES[::2], ANGLES[5:9]])
+    ws.xs_per_energy(S, [ANGLES[::2], ANGLES[5:9]])
     ws.xs_from_smatrix(S, ANGLES[::3])
     assert calls == []
 
@@ -294,8 +296,9 @@ def test_angle_list_must_match_energies_and_rutherford_needs_angles():
     ws = Workspace(P48CA, kin, 12.0, 20, 40, angles=ANGLES)
     S = ws.smatrix(kd03(ws, kin))
     with pytest.raises(ValueError, match="one angle array per energy"):
-        ws.xs_from_smatrix(S, [ANGLES])
-    assert Workspace(P48CA, kin, 12.0, 20, 40).rutherford is None
+        ws.xs_per_energy(S, [ANGLES])
+    without = Workspace(P48CA, kin, 12.0, 20, 40)
+    assert without.xs(kd03(without, kin)).rutherford is None
 
 
 def test_integrated_cross_sections_need_no_angles():
@@ -315,9 +318,10 @@ def test_at_angles_shares_the_solver():
     moved = ws.at_angles(other)
     assert moved.solver is ws.solver and ws.angles is ANGLES
     fresh = Workspace(P48CA, kin, 12.0, 20, 40, angles=other)
-    for a, b in zip(moved.xs(kd03(ws, kin)), fresh.xs(kd03(ws, kin)), strict=True):
-        np.testing.assert_allclose(a, b, rtol=1e-12, atol=1e-14)
-    np.testing.assert_allclose(moved.rutherford, fresh.rutherford, rtol=1e-12)
+    a, b = moved.xs(kd03(ws, kin)), fresh.xs(kd03(ws, kin))
+    for x, y in zip(jax.tree.leaves(a), jax.tree.leaves(b), strict=True):
+        np.testing.assert_allclose(x, y, rtol=1e-12, atol=1e-14)
+    assert a.rutherford.shape == (2, other.size)
 
 
 def test_deuteron_block_groups_do_not_change_observables():
@@ -328,10 +332,52 @@ def test_deuteron_block_groups_do_not_change_observables():
     # Ay, Q and T_kq are ratios to dsdo: compare them weighted by dsdo, on the
     # scale of the peak cross section, so deep minima don't amplify round-off.
     scale = np.abs(xs.dsdo).max()
-    for name, a, b in zip(xs._fields, xs2, xs, strict=True):
+    for name in (f.name for f in dataclasses.fields(xs) if f.name != "kq"):
+        a, b = getattr(xs2, name), getattr(xs, name)
+        if b is None:
+            assert a is None
+            continue
         a, b = np.asarray(a), np.asarray(b)
         atol = 1e-12
         if name in ("Ay", "Q", "T"):
             w = xs.dsdo if a.ndim == 2 else xs.dsdo[:, None, :]
             a, b, atol = a * w, b * w, 1e-12 * scale
+        elif name == "f":
+            atol = 1e-12 * np.abs(b).max()
         np.testing.assert_allclose(a, b, rtol=1e-10, atol=atol, err_msg=name)
+
+
+def test_analyzing_powers_are_labeled():
+    _, xs = deuteron_xs()
+    assert xs.kq == ((1, 0), (1, 1), (2, 0), (2, 1), (2, 2))
+    np.testing.assert_array_equal(xs.iT11, np.real(1j * xs.T[:, 1]))
+    np.testing.assert_array_equal(xs.T22, np.real(xs.T[:, 4]))
+    assert xs.Ay is None
+    kin = P48CA.kinematics(20.0)
+    ws = Workspace(P48CA, kin, 12.0, 20, 40, angles=ANGLES)
+    p = ws.xs(kd03(ws, kin))
+    np.testing.assert_allclose(p.Ay, np.sqrt(2) * p.iT11, atol=1e-12)
+    with pytest.raises(KeyError, match="T_20"):
+        p.T20  # noqa: B018
+    np.testing.assert_allclose(p.ratio_to_rutherford, p.dsdo / p.rutherford)
+
+
+def test_results_pass_through_jit():
+    kin = P48CA.kinematics(20.0)
+    ws = Workspace(P48CA, kin, 12.0, 20, 40, angles=ANGLES)
+    S = ws.smatrix(kd03(ws, kin))
+    xs = jax.jit(ws.xs_from_smatrix)(S)
+    assert xs.kq == ((1, 0), (1, 1)) and xs.dsdo.shape == (1, ANGLES.size)
+
+
+def test_per_energy_angles_compile_once_per_longest_length():
+    from jitr.xs import elastic
+
+    kin = P48CA.kinematics(np.array([10.0, 40.0]))
+    ws = Workspace(P48CA, kin, 12.0, 20, 40, angles=ANGLES)
+    S = ws.smatrix(kd03(ws, kin))
+    ws.xs_per_energy(S, [ANGLES[:3], ANGLES[:7]])
+    before = elastic._elastic_xs_per_energy._cache_size()
+    out = ws.xs_per_energy(S, [ANGLES[:5], ANGLES[2:9]])
+    assert elastic._elastic_xs_per_energy._cache_size() == before
+    assert out[0].dsdo.shape == (1, 5) and out[1].T.shape == (1, 2, 7)

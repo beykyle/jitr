@@ -29,6 +29,13 @@ notebook and run the cells in the uv-managed environment, the same way CI does:
 uv run --group examples pytest --nbval-lax --nbval-current-env examples/notebooks/
 ```
 
+## v3 goldens
+
+`tests/test_v3_goldens.py` checks that the v4 Lagrange core reproduces the v3
+engine to round-off (elastic S-matrices, coupled-channels wavefunctions,
+(p,n) DWBA and coupled channels, the DOM dispersion integral), from inputs
+and outputs stored in `tests/data/v3_goldens/`.
+
 ## Run the regression tests
 
 End-to-end regression tests compare `jitr` against committed outputs from

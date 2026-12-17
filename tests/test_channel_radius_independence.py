@@ -35,7 +35,7 @@ def _ratio_to_rutherford(reaction, kinematics, channel_radius_fm, nbasis):
     xs = workspace.xs(
         Potential(central=central, coulomb=coulomb_charged_sphere(r, Zz, 1.3 * A3))
     )
-    return xs.dsdo[0] / workspace.rutherford[0]
+    return xs.ratio_to_rutherford[0]
 
 
 def test_alpha_elastic_independent_of_channel_radius():

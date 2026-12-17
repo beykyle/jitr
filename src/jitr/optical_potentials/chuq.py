@@ -11,25 +11,28 @@ for details. Equation references are with respect to the former paper.
 import json
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions.reaction import Reaction
-from ..utils.constants import ALPHA, HBARC
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import (
+    SingleChannelOpticalModel,
+    posterior_directory,
+    posterior_samples,
+)
 from .potential_forms import (
+    _complex,
     coulomb_charged_sphere,
+    coulomb_correction,
     thomas_safe,
     woods_saxon_prime_safe,
     woods_saxon_safe,
 )
 
 NUM_POSTERIOR_SAMPLES = 208
-NUM_PARAMS = 22
 
 
 def get_param_names() -> list[str]:
@@ -75,18 +78,8 @@ def get_samples(posterior: str = "federal") -> np.ndarray:
         An array of shape ``(NUM_POSTERIOR_SAMPLES, num_params)`` containing
         the posterior samples, ordered according to :func:`get_param_names`.
     """
-    if posterior == "federal":
-        directory = "CHUQFederal"
-    elif posterior == "democratic":
-        directory = "CHUQDemocratic"
-    else:
-        raise ValueError("posterior must be either 'federal' or 'democratic'")
-
-    return np.array(
-        [
-            list(Global(data_dir / f"{directory}/{i}/parameters.json").params.values())
-            for i in range(NUM_POSTERIOR_SAMPLES)
-        ]
+    return posterior_samples(
+        posterior_directory("CHUQ", posterior), NUM_POSTERIOR_SAMPLES, Global
     )
 
 
@@ -118,7 +111,7 @@ def central(
     imag_volume = 1j * W * woods_saxon_safe(r, Rd, ad)
     surface = -(4j * ad * Wd) * woods_saxon_prime_safe(r, Rd, ad)
     result = -volume - imag_volume - surface
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def spin_orbit(
@@ -135,13 +128,13 @@ def spin_orbit(
         aso: The diffuseness of the spin-orbit potential.
     """
     result = 2 * Vso * thomas_safe(r, Rso, aso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def calculate_params(
     projectile: tuple,
     target: tuple,
-    Elab: ArrayOrScalar,
+    Elab: float,
     V0: float = 52.9,
     Ve: float = -0.299,
     Vt: float = 13.1,
@@ -164,7 +157,7 @@ def calculate_params(
     aso: float = 0.63,
     rc: float = 1.24,
     rc_0: float = 0.12,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """
     Calculate the arguments for the central, spin_orbit, and
     coulomb_charged_sphere functions corresponding to the CHUQ potential
@@ -173,7 +166,8 @@ def calculate_params(
     Args:
         projectile: tuple (Ap, Zp) of the projectile.
         target: tuple (A, Z) of the target.
-        Elab: Laboratory energy of the projectile in MeV.
+        Elab: Laboratory energy of the projectile in MeV, a scalar or an
+            array (element-wise, e.g. a column `(NE, 1)` on an energy grid).
         V0, Ve, ..., rc_0: Parameters for the Chapel-Hill optical model
             potential. See Table V and the Appendix of `Pruitt et al., 2023
             <https://journals.aps.org/prc/pdf/10.1103/PhysRevC.107.014602>`_
@@ -205,7 +199,7 @@ def calculate_params(
     RC = rc * A ** (1 / 3) + rc_0
 
     # Coulomb correction
-    Ec = coulomb_correction(A, Z, RC) if is_proton else 0.0
+    Ec = coulomb_correction(Z, RC) if is_proton else 0.0
     delta_E = Elab - Ec
 
     # Real central depths (Eq. A4)
@@ -222,13 +216,6 @@ def calculate_params(
     return central_params, spin_orbit_params, coulomb_params
 
 
-def coulomb_correction(A: int, Z: int, RC: float) -> float:
-    r"""
-    Coulomb correction for proton energy
-    """
-    return 6.0 * Z * ALPHA * HBARC / (5 * RC)
-
-
 class Global:
     r"""Global optical potential in CHUQ form."""
 
@@ -240,9 +227,7 @@ class Global:
                 original CH89 frequentist parameter set.
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/CH89_default.json"
-            )
+            param_fpath = data_dir / "CH89_default.json"
 
         self.params = OrderedDict()
 
@@ -304,12 +289,6 @@ class Global:
             else:
                 raise ValueError("Unrecognized parameter file format for WLH!")
 
-    def get_params(
-        self, projectile: tuple[int, int], target: tuple[int, int], Elab: float
-    ) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
-        """Return CHUQ central, spin-orbit, and Coulomb parameters."""
-        return calculate_params(projectile, target, Elab, *list(self.params.values()))
-
 
 class CHUQ(SingleChannelOpticalModel):
     """
@@ -323,7 +302,6 @@ class CHUQ(SingleChannelOpticalModel):
     def __init__(self):
         super().__init__(params=get_param_names())
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: float | np.ndarray,

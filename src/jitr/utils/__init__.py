@@ -1,5 +1,6 @@
 """Utility functions, constants, kinematics, and packaged-data helpers."""
 
+from . import angular_momentum as angular_momentum
 from . import constants as constants
 from . import density as density
 from . import free_solutions as free_solutions
@@ -15,11 +16,8 @@ from .utils import (
     suggested_dimensionless_channel_radius as suggested_dimensionless_channel_radius,
 )
 
-# read mass table into memory for fast lookup later
-density.init_density_db()
-mass.init_mass_db()
-
 __all__ = [
+    "angular_momentum",
     "constants",
     "delta",
     "density",

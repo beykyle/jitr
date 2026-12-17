@@ -12,7 +12,7 @@ from jitr.utils.constants import HBARC
 from jitr.utils.kinematics import classical_kinematics, level_kinematics
 from jitr.xs import coupled
 
-GOLDENS = Path(__file__).parent / "characterization" / "data"
+GOLDENS = Path(__file__).parent / "data" / "v3_goldens"
 
 
 def test_spin_half_on_spin_zero_has_one_channel_per_block():
@@ -45,6 +45,22 @@ def test_rotor_blocks_are_padded():
     J3 = (blocks.J == 3) & (blocks.parity == -1)
     np.testing.assert_array_equal(blocks.l[J3][0], [3, 1, 3, 5, 1, 3, 5, 7, 0])
     assert not blocks.active[J3][0, -1]
+
+
+def test_rotor_rejects_odd_multipoles():
+    levels = [Level(0, 1), Level(3, -1)]
+    with pytest.raises(NotImplementedError, match="even multipoles"):
+        rotor(jpi_blocks(levels, 6), levels, 3)
+
+
+def test_spin_orbit_is_zero_on_padded_slots():
+    levels = [Level(0, 1, 0.5), Level(2, 1, 0.5)]
+    blocks = jpi_blocks(levels, 4)
+    ls = spin_orbit(blocks, levels)
+    assert (~blocks.active).any()
+    np.testing.assert_array_equal(
+        ls[~blocks.active[:, :, None] | ~blocks.active[:, None, :]], 0
+    )
 
 
 def descouvemont_rotor(l, I, lp, Ip, J, lam):
@@ -104,7 +120,7 @@ def rotor_workspace(levels, J, parity, E=12.0, a=10.0, N=60, lmax=12):
         (np.eye(ws.nch), (-60 - 10j) * f),
         (rotor(ws.blocks, levels, 2), (-60 - 10j) * 0.5 * g),
     ]
-    return ws, ws.smatrix(local=terms)[0]
+    return ws, ws.smatrix(local=terms)
 
 
 @pytest.mark.parametrize("s,J", [(0.5, 3.5), (1.0, 4.0)])
@@ -138,7 +154,7 @@ def test_padding_does_not_change_a_block():
         ws = coupled.Workspace(10.0, 50, levels, 8, k2, mu, 0 * k2, J=J, parity=parity)
         f = 1 / (1 + np.exp((ws.r - 4.6) / 0.5))
         g = f * (1 - f) / 0.5
-        S, _ = ws.smatrix(
+        S = ws.smatrix(
             local=[
                 (np.eye(ws.nch), (-110 - 20j) * f),
                 (rotor(ws.blocks, levels, 2), -64 * g),
@@ -167,8 +183,8 @@ def test_closed_channel_rows_vanish_below_threshold():
     g = lambda w: np.exp(-((r / w) ** 2))  # noqa: E731
     diag = [(np.diag([1.0, 0.0]), -6 * g(2.1)), (np.diag([0.0, 1.0]), -4.5 * g(2.6))]
     off = [(np.array([[0.0, 1.0], [1.0, 0.0]]), -1.25 * g(2.3))]
-    S, is_open = ws.smatrix(local=diag + off)
-    S0, _ = ws.smatrix(local=diag)
+    S, is_open = ws.smatrix(local=diag + off), ws.is_open
+    S0 = ws.smatrix(local=diag)
     S, S0 = np.asarray(S[:, 0]), np.asarray(S0[:, 0])
     below = E < 1.0
     np.testing.assert_array_equal(S[below, 1, :], 0)
@@ -176,7 +192,7 @@ def test_closed_channel_rows_vanish_below_threshold():
     assert np.all(np.abs(S[~below, 0, 1]) > 1e-8)
     np.testing.assert_array_equal(is_open[:, 0, 1], ~below)
     one = coupled.Workspace(a, N, [Level(0)], 0, k2[:, :1], mu[:, :1], 0 * k2[:, :1])
-    S1, _ = one.smatrix(local=[(np.eye(1), -6 * g(2.1))])
+    S1 = one.smatrix(local=[(np.eye(1), -6 * g(2.1))])
     np.testing.assert_allclose(S0[:, 0, 0], np.asarray(S1)[:, 0, 0, 0], atol=1e-12)
 
 
@@ -197,11 +213,11 @@ def proton_terms(ws, depth=50.0):
 def test_energy_grid_equals_single_energies():
     E = np.array([10.0, 25.0, 40.0])
     ws = proton_workspace(E)
-    S = np.asarray(ws.smatrix(local=proton_terms(ws))[0])
+    S = np.asarray(ws.smatrix(local=proton_terms(ws)))
     for e, Ee in enumerate(E):
         ws1 = proton_workspace(Ee)
         np.testing.assert_allclose(
-            S[e], ws1.smatrix(local=proton_terms(ws1))[0][0], atol=1e-13
+            S[e], ws1.smatrix(local=proton_terms(ws1))[0], atol=1e-13
         )
 
 
@@ -213,10 +229,10 @@ def test_energy_dependent_form():
     depths = np.array([45.0, 52.0])
     f = 1 / (1 + np.exp((ws.r - 4.5) / 0.65))
     central = t[0][1] + 50 * f - depths[:, None] * f
-    S = np.asarray(ws.smatrix(local=[(np.eye(1), central), t[1]])[0])
+    S = np.asarray(ws.smatrix(local=[(np.eye(1), central), t[1]]))
     for e in range(2):
         ws1 = proton_workspace(E[e])
-        S1 = ws1.smatrix(local=proton_terms(ws1, depths[e]))[0][0]
+        S1 = ws1.smatrix(local=proton_terms(ws1, depths[e]))[0]
         np.testing.assert_allclose(S[e], S1, atol=1e-13)
 
 
@@ -226,8 +242,8 @@ def test_l_dependent_form():
     ws = proton_workspace(20.0)
     t = proton_terms(ws)
     stacked = np.broadcast_to(t[0][1], (9, 1, ws.r.size))
-    S = ws.smatrix(local=[(np.eye(1), stacked), t[1]])[0]
-    np.testing.assert_allclose(S, ws.smatrix(local=t)[0], atol=1e-14)
+    S = ws.smatrix(local=[(np.eye(1), stacked), t[1]])
+    np.testing.assert_allclose(S, ws.smatrix(local=t), atol=1e-14)
     with pytest.raises(ValueError, match="L > lmax"):
         ws.smatrix(local=[(np.eye(1), stacked[:5]), t[1]])
 
@@ -236,7 +252,7 @@ def test_gradient_matches_finite_difference():
     ws = proton_workspace(np.array([15.0, 30.0]))
 
     def absorption(depth):
-        S = ws.smatrix(local=proton_terms(ws, depth))[0]
+        S = ws.smatrix(local=proton_terms(ws, depth))
         return (1 - abs(S) ** 2).sum()
 
     grad = jax.grad(absorption)(50.0)
@@ -349,7 +365,7 @@ def test_channel_slice_equals_single_level_workspace():
             (spin_orbit(fresh.blocks, [lv]), -0.5 * f),
         ]
         np.testing.assert_allclose(
-            sliced.smatrix(local=terms)[0], fresh.smatrix(local=terms)[0], atol=1e-14
+            sliced.smatrix(local=terms), fresh.smatrix(local=terms), atol=1e-14
         )
         np.testing.assert_array_equal(sliced.sigma, fresh.sigma)
 
@@ -433,3 +449,17 @@ def test_block_groups_do_not_change_the_results(block_sizes):
     for a, b in zip(results, reference, strict=True):
         assert a.shape == b.shape
         np.testing.assert_allclose(a, b, rtol=1e-10, atol=1e-10)
+
+
+def test_channel_is_a_view_of_every_state_field():
+    """channel() slices each array of the state as a numpy view, and its
+    slicing tables cover exactly the fields that _set assigns."""
+    lv = Level(0, 1, 0.5)
+    two = coupled.Workspace(
+        12.0, 40, [lv, lv], 6, [[1.6, 1.3]], [[920.0, 921.0]], [[0.5, 0.0]]
+    )
+    one = two.channel(1)
+    for name in (*coupled.Workspace._CHANNEL_AXES, *coupled.Workspace._LEVEL_AXES):
+        assert np.shares_memory(getattr(one, name), getattr(two, name)), name
+    assert one.mesh is two.mesh
+    assert one.H.shape[-1] == one.k2_level.shape[-1] == 1

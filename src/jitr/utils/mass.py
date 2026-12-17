@@ -7,85 +7,55 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
+from ..data import data_dir
 from .constants import AMU, MASS_E, MASS_N, MASS_P
 
 MassResult = tuple[float, float | None]
 
-# Mass table database initialized at import time from ``utils.__init__``.
+# The packaged mass tables, loaded on first use by _mass_db().
 __MASS_MODELS__: list[str] = []
 __MASS_DB__: pd.DataFrame | None = None
-__MASS_DIR__ = (
-    Path(__file__).parent.resolve() / Path("./../../data/mass_data/")
-).resolve()
+__MASS_DIR__ = data_dir / "mass_data"
+
+
+def _read_table(path: Path, name: str) -> pd.DataFrame:
+    """One mass-excess table: columns ``Z, A, <name>, err_<name>`` in MeV."""
+    return pd.read_csv(
+        path,
+        header=None,
+        names=["Z", "A", name, f"err_{name}"],
+        dtype={"A": "int", "Z": "int", name: "float", f"err_{name}": "float"},
+        sep=r"\s+",
+    )
 
 
 def init_mass_db() -> None:
-    """Load the packaged mass tables into memory if needed."""
-    global __MASS_MODELS__
-    global __MASS_DIR__
+    """Load the packaged mass tables into memory if needed: every
+    ``mass_<model>.dat`` merged on ``(A, Z)``, BMA first."""
     global __MASS_DB__
-
-    if __MASS_DIR__ is None:
-        __MASS_DIR__ = (
-            Path(__file__).parent.resolve() / Path("./../../data/mass_data/")
-        ).resolve()
-        assert __MASS_DIR__.is_dir()
-
-    if __MASS_DB__ is None:
-        __MASS_MODELS__ = ["BMA"]
-
-        mass_excess_table = pd.read_csv(
-            __MASS_DIR__ / "mass_BMA.dat",
-            header=None,
-            names=["Z", "A", "BMA", "err_BMA"],
-            dtype={
-                "A": "int",
-                "Z": "int",
-                "BMA": "float",
-                "Uncertainty_BMA": "float",
-            },
-            sep=r"\s+",
-        )
-
-        for file in __MASS_DIR__.iterdir():
-            if file.is_file() and file.suffix == ".dat" and "BMA" not in file.name:
-                name = str(file.with_suffix("").name).removeprefix("mass_")
-                __MASS_MODELS__.append(name)
-                mass_excess_table = pd.merge(
-                    pd.read_csv(
-                        file,
-                        header=None,
-                        names=["Z", "A", f"{name}", f"err_{name}"],
-                        dtype={
-                            "A": "int",
-                            "Z": "int",
-                            f"{name}": "float",
-                            f"err_{name}": "float",
-                        },
-                        sep=r"\s+",
-                    ),
-                    mass_excess_table,
-                    on=["A", "Z"],
-                    how="outer",
-                )
-
-        __MASS_DB__ = mass_excess_table
+    if __MASS_DB__ is not None:
+        return
+    __MASS_MODELS__[:] = ["BMA"]
+    table = _read_table(__MASS_DIR__ / "mass_BMA.dat", "BMA")
+    for path in sorted(__MASS_DIR__.glob("mass_*.dat")):
+        name = path.stem.removeprefix("mass_")
+        if name == "BMA":
+            continue
+        __MASS_MODELS__.append(name)
+        table = pd.merge(_read_table(path, name), table, on=["A", "Z"], how="outer")
+    __MASS_DB__ = table
 
 
 def mass_db_row(A: int, Z: int) -> pd.DataFrame:
     """Return the matching mass-table row for a nuclide."""
-    if __MASS_DB__ is None:
-        init_mass_db()
-    assert __MASS_DB__ is not None
+    init_mass_db()
     return __MASS_DB__[(__MASS_DB__["A"] == A) & (__MASS_DB__["Z"] == Z)]
 
 
 def mass_models() -> list[str]:
     """Return the list of available mass models."""
-    if __MASS_MODELS__ is None:
-        init_mass_db()
-    assert __MASS_MODELS__ is not None
-    return __MASS_MODELS__
+    init_mass_db()
+    return list(__MASS_MODELS__)
 
 
 def mass_excess(A: int, Z: int, model: str = "ame2020") -> MassResult:
@@ -109,12 +79,6 @@ def mass(A: int, Z: int, **kwargs: str) -> MassResult:
     """Return the nuclear mass and uncertainty in MeV/c^2."""
     excess = mass_excess(A, Z, **kwargs)
     return A * AMU + excess[0] - Z * MASS_E, excess[1]
-
-
-def binding_energy(A: int, Z: int, **kwargs: str) -> MassResult:
-    """Return the total binding energy and uncertainty in MeV."""
-    nuclear_mass = mass(A, Z, **kwargs)
-    return -nuclear_mass[0] + Z * MASS_P + (A - Z) * MASS_N, nuclear_mass[1]
 
 
 def _scale_or_none(value: float | None, scale: float) -> float | None:

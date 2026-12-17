@@ -22,7 +22,7 @@ def nonlocal_interaction_example():
         15.0, 20, [Level(0)], 0, k[:, None] ** 2, np.full((3, 1), mu), np.zeros((3, 1))
     )
     r, rp = np.meshgrid(ws.r, ws.r, indexing="ij")
-    S, _ = ws.smatrix(nonlocal_=[(np.eye(1), yamaguchi_potential(r, rp, *params))])
+    S = ws.smatrix(nonlocal_=[(np.eye(1), yamaguchi_potential(r, rp, *params))])
     delta = np.rad2deg(np.angle(np.asarray(S[:, 0, 0, 0])) / 2)
     for e in range(3):
         exact = yamaguchi_swave_delta(k[e], *params)

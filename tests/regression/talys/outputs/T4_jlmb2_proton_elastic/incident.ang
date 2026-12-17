@@ -1,0 +1,275 @@
+<ang.dis.>      1.01      1.00000000D+01    119.90   50    1            
+    1  0.0+   3   91                                                    
+  0 1.00000D-05 5.75581D+29        cross-section                        
+  1 1.00000D-05 1.00000D+00        c. s./ruther.                        
+ -2 1.00000D-05-3.29665D-22        asym. or it11                        
+  0 2.00001D+00 3.58851D+08        cross-section                        
+  1 2.00001D+00 1.00008D+00        c. s./ruther.                        
+ -2 2.00001D+00 1.19072D-06        asym. or it11                        
+  0 4.00001D+00 2.24405D+07        cross-section                        
+  1 4.00001D+00 1.00001D+00        c. s./ruther.                        
+ -2 4.00001D+00-3.95013D-07        asym. or it11                        
+  0 6.00001D+00 4.44682D+06        cross-section                        
+  1 6.00001D+00 1.00218D+00        c. s./ruther.                        
+ -2 6.00001D+00 7.94106D-05        asym. or it11                        
+  0 8.00001D+00 1.40434D+06        cross-section                        
+  1 8.00001D+00 9.98861D-01        c. s./ruther.                        
+ -2 8.00001D+00-6.94180D-05        asym. or it11                        
+  0 1.00000D+01 5.73114D+05        cross-section                        
+  1 1.00000D+01 9.93389D-01        c. s./ruther.                        
+ -2 1.00000D+01-4.02886D-04        asym. or it11                        
+  0 1.20000D+01 2.76547D+05        cross-section                        
+  1 1.20000D+01 9.91748D-01        c. s./ruther.                        
+ -2 1.20000D+01-4.69409D-04        asym. or it11                        
+  0 1.40000D+01 1.50336D+05        cross-section                        
+  1 1.40000D+01 9.96175D-01        c. s./ruther.                        
+ -2 1.40000D+01 4.54338D-05        asym. or it11                        
+  0 1.60000D+01 8.92406D+04        cross-section                        
+  1 1.60000D+01 1.00572D+00        c. s./ruther.                        
+ -2 1.60000D+01 1.04877D-03        asym. or it11                        
+  0 1.80000D+01 5.65921D+04        cross-section                        
+  1 1.80000D+01 1.01807D+00        c. s./ruther.                        
+ -2 1.80000D+01 2.13381D-03        asym. or it11                        
+  0 2.00000D+01 3.77344D+04        cross-section                        
+  1 2.00000D+01 1.03065D+00        c. s./ruther.                        
+ -2 2.00000D+01 2.81352D-03        asym. or it11                        
+  0 2.20000D+01 2.61439D+04        cross-section                        
+  1 2.20000D+01 1.04102D+00        c. s./ruther.                        
+ -2 2.20000D+01 2.71208D-03        asym. or it11                        
+  0 2.40000D+01 1.86531D+04        cross-section                        
+  1 2.40000D+01 1.04703D+00        c. s./ruther.                        
+ -2 2.40000D+01 1.65520D-03        asym. or it11                        
+  0 2.60000D+01 1.36104D+04        cross-section                        
+  1 2.60000D+01 1.04693D+00        c. s./ruther.                        
+ -2 2.60000D+01-3.23967D-04        asym. or it11                        
+  0 2.80000D+01 1.01024D+04        cross-section                        
+  1 2.80000D+01 1.03949D+00        c. s./ruther.                        
+ -2 2.80000D+01-3.02432D-03        asym. or it11                        
+  0 3.00000D+01 7.59782D+03        cross-section                        
+  1 3.00000D+01 1.02416D+00        c. s./ruther.                        
+ -2 3.00000D+01-6.12831D-03        asym. or it11                        
+  0 3.20000D+01 5.77361D+03        cross-section                        
+  1 3.20000D+01 1.00113D+00        c. s./ruther.                        
+ -2 3.20000D+01-9.24664D-03        asym. or it11                        
+  0 3.40000D+01 4.42541D+03        cross-section                        
+  1 3.40000D+01 9.71377D-01        c. s./ruther.                        
+ -2 3.40000D+01-1.19517D-02        asym. or it11                        
+  0 3.60000D+01 3.41894D+03        cross-section                        
+  1 3.60000D+01 9.36512D-01        c. s./ruther.                        
+ -2 3.60000D+01-1.38043D-02        asym. or it11                        
+  0 3.80000D+01 2.66279D+03        cross-section                        
+  1 3.80000D+01 8.98665D-01        c. s./ruther.                        
+ -2 3.80000D+01-1.43841D-02        asym. or it11                        
+  0 4.00000D+01 2.09275D+03        cross-section                        
+  1 4.00000D+01 8.60236D-01        c. s./ruther.                        
+ -2 4.00000D+01-1.33333D-02        asym. or it11                        
+  0 4.20000D+01 1.66240D+03        cross-section                        
+  1 4.20000D+01 8.23655D-01        c. s./ruther.                        
+ -2 4.20000D+01-1.04196D-02        asym. or it11                        
+  0 4.40000D+01 1.33741D+03        cross-section                        
+  1 4.40000D+01 7.91149D-01        c. s./ruther.                        
+ -2 4.40000D+01-5.61326D-03        asym. or it11                        
+  0 4.60000D+01 1.09193D+03        cross-section                        
+  1 4.60000D+01 7.64541D-01        c. s./ruther.                        
+ -2 4.60000D+01 8.44352D-04        asym. or it11                        
+  0 4.80000D+01 9.06301D+02        cross-section                        
+  1 4.80000D+01 7.45107D-01        c. s./ruther.                        
+ -2 4.80000D+01 8.41369D-03        asym. or it11                        
+  0 5.00000D+01 7.65432D+02        cross-section                        
+  1 5.00000D+01 7.33487D-01        c. s./ruther.                        
+ -2 5.00000D+01 1.63060D-02        asym. or it11                        
+  0 5.20000D+01 6.57755D+02        cross-section                        
+  1 5.20000D+01 7.29667D-01        c. s./ruther.                        
+ -2 5.20000D+01 2.36121D-02        asym. or it11                        
+  0 5.40000D+01 5.74422D+02        cross-section                        
+  1 5.40000D+01 7.33011D-01        c. s./ruther.                        
+ -2 5.40000D+01 2.94745D-02        asym. or it11                        
+  0 5.60000D+01 5.08719D+02        cross-section                        
+  1 5.60000D+01 7.42348D-01        c. s./ruther.                        
+ -2 5.60000D+01 3.32400D-02        asym. or it11                        
+  0 5.80000D+01 4.55612D+02        cross-section                        
+  1 5.80000D+01 7.56088D-01        c. s./ruther.                        
+ -2 5.80000D+01 3.45395D-02        asym. or it11                        
+  0 6.00000D+01 4.11387D+02        cross-section                        
+  1 6.00000D+01 7.72366D-01        c. s./ruther.                        
+ -2 6.00000D+01 3.32861D-02        asym. or it11                        
+  0 6.20000D+01 3.73366D+02        cross-section                        
+  1 6.20000D+01 7.89195D-01        c. s./ruther.                        
+ -2 6.20000D+01 2.96130D-02        asym. or it11                        
+  0 6.40000D+01 3.39669D+02        cross-section                        
+  1 6.40000D+01 8.04613D-01        c. s./ruther.                        
+ -2 6.40000D+01 2.37924D-02        asym. or it11                        
+  0 6.60000D+01 3.09028D+02        cross-section                        
+  1 6.60000D+01 8.16818D-01        c. s./ruther.                        
+ -2 6.60000D+01 1.61628D-02        asym. or it11                        
+  0 6.80000D+01 2.80633D+02        cross-section                        
+  1 6.80000D+01 8.24285D-01        c. s./ruther.                        
+ -2 6.80000D+01 7.08067D-03        asym. or it11                        
+  0 7.00000D+01 2.54007D+02        cross-section                        
+  1 7.00000D+01 8.25853D-01        c. s./ruther.                        
+ -2 7.00000D+01-3.10492D-03        asym. or it11                        
+  0 7.20000D+01 2.28907D+02        cross-section                        
+  1 7.20000D+01 8.20777D-01        c. s./ruther.                        
+ -2 7.20000D+01-1.40571D-02        asym. or it11                        
+  0 7.40000D+01 2.05247D+02        cross-section                        
+  1 7.40000D+01 8.08763D-01        c. s./ruther.                        
+ -2 7.40000D+01-2.54430D-02        asym. or it11                        
+  0 7.60000D+01 1.83038D+02        cross-section                        
+  1 7.60000D+01 7.89955D-01        c. s./ruther.                        
+ -2 7.60000D+01-3.69175D-02        asym. or it11                        
+  0 7.80000D+01 1.62342D+02        cross-section                        
+  1 7.80000D+01 7.64912D-01        c. s./ruther.                        
+ -2 7.80000D+01-4.81012D-02        asym. or it11                        
+  0 8.00000D+01 1.43238D+02        cross-section                        
+  1 8.00000D+01 7.34547D-01        c. s./ruther.                        
+ -2 8.00000D+01-5.85575D-02        asym. or it11                        
+  0 8.20000D+01 1.25798D+02        cross-section                        
+  1 8.20000D+01 7.00065D-01        c. s./ruther.                        
+ -2 8.20000D+01-6.77697D-02        asym. or it11                        
+  0 8.40000D+01 1.10076D+02        cross-section                        
+  1 8.40000D+01 6.62872D-01        c. s./ruther.                        
+ -2 8.40000D+01-7.51245D-02        asym. or it11                        
+  0 8.60000D+01 9.60947D+01        cross-section                        
+  1 8.60000D+01 6.24490D-01        c. s./ruther.                        
+ -2 8.60000D+01-7.99101D-02        asym. or it11                        
+  0 8.80000D+01 8.38430D+01        cross-section                        
+  1 8.80000D+01 5.86468D-01        c. s./ruther.                        
+ -2 8.80000D+01-8.13404D-02        asym. or it11                        
+  0 9.00000D+01 7.32766D+01        cross-section                        
+  1 9.00000D+01 5.50298D-01        c. s./ruther.                        
+ -2 9.00000D+01-7.86216D-02        asym. or it11                        
+  0 9.20000D+01 6.43199D+01        cross-section                        
+  1 9.20000D+01 5.17337D-01        c. s./ruther.                        
+ -2 9.20000D+01-7.10758D-02        asym. or it11                        
+  0 9.40000D+01 5.68702D+01        cross-section                        
+  1 9.40000D+01 4.88750D-01        c. s./ruther.                        
+ -2 9.40000D+01-5.83218D-02        asym. or it11                        
+  0 9.60000D+01 5.08032D+01        cross-section                        
+  1 9.60000D+01 4.65454D-01        c. s./ruther.                        
+ -2 9.60000D+01-4.04842D-02        asym. or it11                        
+  0 9.80000D+01 4.59788D+01        cross-section                        
+  1 9.80000D+01 4.48095D-01        c. s./ruther.                        
+ -2 9.80000D+01-1.83624D-02        asym. or it11                        
+  0 1.00000D+02 4.22471D+01        cross-section                        
+  1 1.00000D+02 4.37024D-01        c. s./ruther.                        
+ -2 1.00000D+02 6.53620D-03        asym. or it11                        
+  0 1.02000D+02 3.94536D+01        cross-section                        
+  1 1.02000D+02 4.32304D-01        c. s./ruther.                        
+ -2 1.02000D+02 3.21694D-02        asym. or it11                        
+  0 1.04000D+02 3.74449D+01        cross-section                        
+  1 1.04000D+02 4.33724D-01        c. s./ruther.                        
+ -2 1.04000D+02 5.63192D-02        asym. or it11                        
+  0 1.06000D+02 3.60726D+01        cross-section                        
+  1 1.06000D+02 4.40823D-01        c. s./ruther.                        
+ -2 1.06000D+02 7.70173D-02        asym. or it11                        
+  0 1.08000D+02 3.51970D+01        cross-section                        
+  1 1.08000D+02 4.52927D-01        c. s./ruther.                        
+ -2 1.08000D+02 9.28738D-02        asym. or it11                        
+  0 1.10000D+02 3.46901D+01        cross-section                        
+  1 1.10000D+02 4.69199D-01        c. s./ruther.                        
+ -2 1.10000D+02 1.03209D-01        asym. or it11                        
+  0 1.12000D+02 3.44376D+01        cross-section                        
+  1 1.12000D+02 4.88677D-01        c. s./ruther.                        
+ -2 1.12000D+02 1.07988D-01        asym. or it11                        
+  0 1.14000D+02 3.43397D+01        cross-section                        
+  1 1.14000D+02 5.10335D-01        c. s./ruther.                        
+ -2 1.14000D+02 1.07642D-01        asym. or it11                        
+  0 1.16000D+02 3.43123D+01        cross-section                        
+  1 1.16000D+02 5.33119D-01        c. s./ruther.                        
+ -2 1.16000D+02 1.02865D-01        asym. or it11                        
+  0 1.18000D+02 3.42865D+01        cross-section                        
+  1 1.18000D+02 5.56005D-01        c. s./ruther.                        
+ -2 1.18000D+02 9.44457D-02        asym. or it11                        
+  0 1.20000D+02 3.42084D+01        cross-section                        
+  1 1.20000D+02 5.78026D-01        c. s./ruther.                        
+ -2 1.20000D+02 8.31523D-02        asym. or it11                        
+  0 1.22000D+02 3.40379D+01        cross-section                        
+  1 1.22000D+02 5.98317D-01        c. s./ruther.                        
+ -2 1.22000D+02 6.96776D-02        asym. or it11                        
+  0 1.24000D+02 3.37476D+01        cross-section                        
+  1 1.24000D+02 6.16134D-01        c. s./ruther.                        
+ -2 1.24000D+02 5.46154D-02        asym. or it11                        
+  0 1.26000D+02 3.33218D+01        cross-section                        
+  1 1.26000D+02 6.30876D-01        c. s./ruther.                        
+ -2 1.26000D+02 3.84621D-02        asym. or it11                        
+  0 1.28000D+02 3.27540D+01        cross-section                        
+  1 1.28000D+02 6.42092D-01        c. s./ruther.                        
+ -2 1.28000D+02 2.16289D-02        asym. or it11                        
+  0 1.30000D+02 3.20463D+01        cross-section                        
+  1 1.30000D+02 6.49491D-01        c. s./ruther.                        
+ -2 1.30000D+02 4.45897D-03        asym. or it11                        
+  0 1.32000D+02 3.12074D+01        cross-section                        
+  1 1.32000D+02 6.52935D-01        c. s./ruther.                        
+ -2 1.32000D+02-1.27559D-02        asym. or it11                        
+  0 1.34000D+02 3.02508D+01        cross-section                        
+  1 1.34000D+02 6.52429D-01        c. s./ruther.                        
+ -2 1.34000D+02-2.97604D-02        asym. or it11                        
+  0 1.36000D+02 2.91940D+01        cross-section                        
+  1 1.36000D+02 6.48111D-01        c. s./ruther.                        
+ -2 1.36000D+02-4.63228D-02        asym. or it11                        
+  0 1.38000D+02 2.80567D+01        cross-section                        
+  1 1.38000D+02 6.40230D-01        c. s./ruther.                        
+ -2 1.38000D+02-6.22257D-02        asym. or it11                        
+  0 1.40000D+02 2.68600D+01        cross-section                        
+  1 1.40000D+02 6.29132D-01        c. s./ruther.                        
+ -2 1.40000D+02-7.72584D-02        asym. or it11                        
+  0 1.42000D+02 2.56252D+01        cross-section                        
+  1 1.42000D+02 6.15233D-01        c. s./ruther.                        
+ -2 1.42000D+02-9.12129D-02        asym. or it11                        
+  0 1.44000D+02 2.43730D+01        cross-section                        
+  1 1.44000D+02 5.99001D-01        c. s./ruther.                        
+ -2 1.44000D+02-1.03882D-01        asym. or it11                        
+  0 1.46000D+02 2.31232D+01        cross-section                        
+  1 1.46000D+02 5.80932D-01        c. s./ruther.                        
+ -2 1.46000D+02-1.15058D-01        asym. or it11                        
+  0 1.48000D+02 2.18936D+01        cross-section                        
+  1 1.48000D+02 5.61534D-01        c. s./ruther.                        
+ -2 1.48000D+02-1.24538D-01        asym. or it11                        
+  0 1.50000D+02 2.07002D+01        cross-section                        
+  1 1.50000D+02 5.41304D-01        c. s./ruther.                        
+ -2 1.50000D+02-1.32129D-01        asym. or it11                        
+  0 1.52000D+02 1.95566D+01        cross-section                        
+  1 1.52000D+02 5.20717D-01        c. s./ruther.                        
+ -2 1.52000D+02-1.37653D-01        asym. or it11                        
+  0 1.54000D+02 1.84742D+01        cross-section                        
+  1 1.54000D+02 5.00210D-01        c. s./ruther.                        
+ -2 1.54000D+02-1.40960D-01        asym. or it11                        
+  0 1.56000D+02 1.74619D+01        cross-section                        
+  1 1.56000D+02 4.80177D-01        c. s./ruther.                        
+ -2 1.56000D+02-1.41932D-01        asym. or it11                        
+  0 1.58000D+02 1.65266D+01        cross-section                        
+  1 1.58000D+02 4.60959D-01        c. s./ruther.                        
+ -2 1.58000D+02-1.40503D-01        asym. or it11                        
+  0 1.60000D+02 1.56729D+01        cross-section                        
+  1 1.60000D+02 4.42842D-01        c. s./ruther.                        
+ -2 1.60000D+02-1.36657D-01        asym. or it11                        
+  0 1.62000D+02 1.49038D+01        cross-section                        
+  1 1.62000D+02 4.26059D-01        c. s./ruther.                        
+ -2 1.62000D+02-1.30442D-01        asym. or it11                        
+  0 1.64000D+02 1.42205D+01        cross-section                        
+  1 1.64000D+02 4.10789D-01        c. s./ruther.                        
+ -2 1.64000D+02-1.21967D-01        asym. or it11                        
+  0 1.66000D+02 1.36232D+01        cross-section                        
+  1 1.66000D+02 3.97167D-01        c. s./ruther.                        
+ -2 1.66000D+02-1.11400D-01        asym. or it11                        
+  0 1.68000D+02 1.31108D+01        cross-section                        
+  1 1.68000D+02 3.85282D-01        c. s./ruther.                        
+ -2 1.68000D+02-9.89581D-02        asym. or it11                        
+  0 1.70000D+02 1.26819D+01        cross-section                        
+  1 1.70000D+02 3.75192D-01        c. s./ruther.                        
+ -2 1.70000D+02-8.48954D-02        asym. or it11                        
+  0 1.72000D+02 1.23346D+01        cross-section                        
+  1 1.72000D+02 3.66929D-01        c. s./ruther.                        
+ -2 1.72000D+02-6.94883D-02        asym. or it11                        
+  0 1.74000D+02 1.20670D+01        cross-section                        
+  1 1.74000D+02 3.60504D-01        c. s./ruther.                        
+ -2 1.74000D+02-5.30204D-02        asym. or it11                        
+  0 1.76000D+02 1.18773D+01        cross-section                        
+  1 1.76000D+02 3.55920D-01        c. s./ruther.                        
+ -2 1.76000D+02-3.57717D-02        asym. or it11                        
+  0 1.78000D+02 1.17641D+01        cross-section                        
+  1 1.78000D+02 3.53172D-01        c. s./ruther.                        
+ -2 1.78000D+02-1.80118D-02        asym. or it11                        
+  0 1.80000D+02 1.17265D+01        cross-section                        
+  1 1.80000D+02 3.52257D-01        c. s./ruther.                        
+ -2 1.80000D+02-8.85454D-08        asym. or it11                        

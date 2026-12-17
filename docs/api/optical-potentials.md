@@ -11,6 +11,7 @@ parameterizations, and helper utilities.
 ```{eval-rst}
 .. automodule:: jitr.optical_potentials.omp
    :members:
+   :special-members: __call__
 ```
 
 ```{eval-rst}

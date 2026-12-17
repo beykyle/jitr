@@ -65,26 +65,6 @@ def poly2d(
     return np.einsum("...i,ij,...j->...", x_powers, coeff_array, y_powers)
 
 
-def poly1d_deriv(coeffs: ArrayLike, start_i: int = 0) -> tuple[FloatArray, int]:
-    """Differentiate a one-dimensional ascending-power polynomial.
-
-    Args:
-        coeffs: Polynomial coefficients where ``coeffs[i]`` multiplies
-            ``x ** (start_i + i)``.
-        start_i: Lowest polynomial power represented by ``coeffs``.
-
-    Returns:
-        Tuple of derivative coefficients and the new lowest represented power.
-    """
-
-    coeff_array: FloatArray = np.asarray(coeffs, dtype=float)
-    i = np.arange(start_i, start_i + len(coeff_array))
-    out: FloatArray = coeff_array * i
-    if start_i == 0:
-        return out[1:], 0
-    return out, start_i - 1
-
-
 def poly2d_deriv(
     coeffs: ArrayLike,
     start_i: int = 0,

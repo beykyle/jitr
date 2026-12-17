@@ -21,7 +21,7 @@ from jitr.reactions import Reaction
 from jitr.xs.coupled import Potential
 from jitr.xs.quasielastic_pn import NEUTRON, PROTON, Workspace, isovector_factor
 
-GOLDEN = Path(__file__).parent / "characterization" / "data" / "pn_48ca.npz"
+GOLDEN = Path(__file__).parent / "data" / "v3_goldens" / "pn_48ca.npz"
 REACTION = Reaction((48, 20), (1, 1), (1, 0), (48, 21))
 ANGLES = np.linspace(1e-3, np.pi - 1e-3, 361)
 LMAX, RADIUS, NBASIS = 15, 14.0, 35
@@ -332,6 +332,20 @@ def test_explicit_U1_for_n_minus_z_equal_one():
         ws.dwba(Up, Un)
 
 
+@pytest.mark.parametrize(
+    "target, match",
+    [((40, 20), "N > Z"), ((42, 22), "N > Z"), ((41, 20), "N - Z = 1")],
+)
+def test_isovector_factor_needs_n_minus_z_at_least_two(target, match):
+    A, Z = target
+    with pytest.raises(ValueError, match=match):
+        isovector_factor(Reaction(target, (1, 1), (1, 0), (A, Z + 1)))
+
+
+def test_isovector_factor_of_ca48():
+    assert isovector_factor(REACTION) == pytest.approx(np.sqrt(8) / 7)
+
+
 def test_U1_shape_is_validated(ws):
     Up, Un = potentials(ws)
     with pytest.raises(ValueError, match="mesh"):
@@ -361,3 +375,15 @@ def test_empty_neutron_potential_raises(ws):
     Up, _ = potentials(ws)
     with pytest.raises(TypeError, match="at least one"):
         ws.cc(Up, Potential(coulomb=Up.coulomb))
+
+
+def test_at_angles_and_integrated_only(ws):
+    Up, Un = potentials(ws)
+    full = ws.cc(Up, Un)
+    moved = ws.at_angles(ANGLES[::10])
+    assert moved.lane is ws.lane
+    np.testing.assert_allclose(moved.cc(Up, Un).dsdo, full.dsdo[:, ::10], rtol=1e-12)
+    bare = ws.at_angles(None).cc(Up, Un)
+    np.testing.assert_allclose(bare.rxn_pn, full.rxn_pn, rtol=1e-12)
+    assert bare.dsdo.shape == (1, 0)
+    np.testing.assert_allclose(full.Ay, np.sqrt(2) * full.iT11, atol=1e-12)

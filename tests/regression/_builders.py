@@ -17,7 +17,8 @@ from jitr.folding.jlm import (
     spin_orbit_jlmb,
 )
 from jitr.optical_potentials.omp import LocalOpticalPotential
-from jitr.reactions import ElasticReaction, Nucleus, Particle, Reaction
+from jitr.optical_potentials.potential_forms import coulomb_charged_sphere
+from jitr.reactions import ElasticReaction, Nucleus, Reaction
 from jitr.utils.constants import AMU
 from jitr.utils.density import density_table
 from jitr.utils.kinematics import classical_kinematics, classical_kinematics_cm
@@ -47,15 +48,11 @@ class BuiltCase:
         at the reference angles."""
         result = getattr(self.workspace, self.method)(**self.xs_kwargs)
         out = {"dsdo_mb_per_sr": np.asarray(result.dsdo[0])}
-        Ay = getattr(result, "Ay", None)
-        if Ay is not None:
-            out["Ay"] = np.asarray(Ay[0])
-        T = getattr(result, "T", None)
-        if T is not None and T.shape[1] == 5:  # spin 1: (1,0),(1,1),(2,0),(2,1),(2,2)
-            T = np.asarray(T[0])
-            out.update(
-                iT11=np.real(1j * T[1]), T20=T[2].real, T21=T[3].real, T22=T[4].real
-            )
+        if result.Ay is not None:
+            out["Ay"] = np.asarray(result.Ay[0])
+        if (2, 2) in result.kq:  # spin 1
+            for name in ("iT11", "T20", "T21", "T22"):
+                out[name] = np.asarray(getattr(result, name)[0])
         return out
 
 
@@ -247,10 +244,18 @@ def _build_jlm_elastic_case(
     lv1 = float(lambda_v1(energy))
     lw1 = float(lambda_w1(energy, mode=jlmmode))
 
+    # TALYS's own numerical choices, which the JSON may ask to reproduce:
+    # its folding (momjlmecis) integrates the density tabulated at r_i at
+    # r_i - 0.01 fm, and ECIS solves with a uniform-sphere Coulomb potential
+    conventions = potential.get("talys_conventions", {})
+    density_shift = float(conventions.get("density_grid_shift_fm", 0.0))
+    sphere_rc = conventions.get("coulomb_uniform_sphere_r0_fm")
+
     folder = ILDAFolder(r_max=15.0, n_quad=200)
     dt = density_table(reaction.target.A, reaction.target.Z, model=density_model)
-    rho_n_q = folder.interp_to_quad(dt.radial_grid, dt.neutron_density_grid)
-    rho_p_q = folder.interp_to_quad(dt.radial_grid, dt.proton_density_grid)
+    density_grid = dt.radial_grid + density_shift
+    rho_n_q = folder.interp_to_quad(density_grid, dt.neutron_density_grid)
+    rho_p_q = folder.interp_to_quad(density_grid, dt.proton_density_grid)
 
     charge_product = reaction.target.Z * reaction.projectile.Z
     if charge_product != 0:
@@ -278,7 +283,14 @@ def _build_jlm_elastic_case(
     )
 
     central = np.asarray(central_re + 1j * central_im, dtype=np.complex128)
-    coulomb = np.asarray(V_C_out, dtype=np.complex128) if charge_product != 0 else None
+    coulomb = None
+    if charge_product != 0 and sphere_rc is not None:
+        radius = float(sphere_rc) * reaction.target.A ** (1 / 3)
+        coulomb = coulomb_charged_sphere(radial_grid, charge_product, radius)
+    elif charge_product != 0:
+        coulomb = V_C_out
+    if coulomb is not None:
+        coulomb = np.asarray(coulomb, dtype=np.complex128)
 
     # Spin-orbit: Scheerbaum Thomas form of the density (no Gaussian folding).
     vso = float(lambda_vso(energy))
@@ -429,7 +441,7 @@ def _build_reaction_particle(
     particle_data: dict[str, Any],
     mass_model: str,
     mass_kwargs: dict[str, str],
-) -> Particle | tuple[int, int]:
+) -> Nucleus | tuple[int, int]:
     if mass_model == "tabulated":
         return (particle_data["A"], particle_data["Z"])
     if mass_model == "integer_amu":

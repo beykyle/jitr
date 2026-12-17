@@ -9,18 +9,19 @@ for details. Equation references are with respect to (w.r.t.) this paper.
 import json
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 import numpy.typing as npt
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import SingleChannelOpticalModel, posterior_samples
 from .potential_forms import (
+    _complex,
+    _xp,
     coulomb_charged_sphere,
     thomas_safe,
     woods_saxon_prime_safe,
@@ -47,15 +48,8 @@ def get_samples(projectile: tuple[int, int]) -> np.ndarray:
         projectile: tuple (A, Z) of the projectile. Should be (1, 0) for
             neutron and (1, 1) for proton.
     """
-    return np.array(
-        [
-            list(
-                Global(
-                    projectile, data_dir / f"WLHSamples/{i}/parameters.json"
-                ).params.values()
-            )
-            for i in range(NUM_POSTERIOR_SAMPLES)
-        ]
+    return posterior_samples(
+        "WLHSamples", NUM_POSTERIOR_SAMPLES, lambda path: Global(projectile, path)
     )
 
 
@@ -73,7 +67,7 @@ def spin_orbit(
         aso: Spin-orbit diffuseness parameter.
     """
     result = (Uso / WAVENUMBER_PION**2) * thomas_safe(r, Rso, aso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def central(
@@ -109,7 +103,7 @@ def central(
         - 1j * Uw * woods_saxon_safe(r, Rw, aw)
         - 1j * (-4 * ad) * Ud * woods_saxon_prime_safe(r, Rd, ad)
     )
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 class Global:
@@ -123,9 +117,7 @@ class Global:
                 Defaults to ``data/WLH_mean.json``.
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/WLH_mean.json"
-            )
+            param_fpath = data_dir / "WLH_mean.json"
 
         if projectile == (1, 0):
             tag = "_n"
@@ -240,19 +232,11 @@ class Global:
             else:
                 raise ValueError("Unrecognized parameter file format for WLH!")
 
-    def get_params(
-        self, A: int, Z: int, Elab: float
-    ) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
-        """Return WLH central, spin-orbit, and Coulomb parameters."""
-        return calculate_params(
-            self.projectile, (A, Z), Elab, *list(self.params.values())
-        )
-
 
 def calculate_params(
     projectile: tuple,
     target: tuple,
-    Elab: ArrayOrScalar,
+    Elab: float,
     uv0: float,
     uv1: float,
     uv2: float,
@@ -299,7 +283,7 @@ def calculate_params(
     rso1: float,
     aso0: float,
     aso1: float,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """
     Calculate the arguments for the central, spin_orbit, and
     coulomb_charged_sphere functions corresponding to the WLH potential
@@ -308,7 +292,8 @@ def calculate_params(
     Args:
         projectile: tuple (A, Z) of the projectile.
         target: tuple (A, Z) of the target.
-        Elab: Laboratory energy in MeV.
+        Elab: Laboratory energy in MeV, a scalar or an array (element-wise,
+            e.g. a column `(NE, 1)` on an energy grid).
         uv0, uv1, ..., aso1: Parameters of the WLH potential. See
             `Whitehead et al., 2021
             <https://journals.aps.org/prl/abstract/10.1103/PhysRevLett.127.182502>`_
@@ -346,19 +331,18 @@ def calculate_params(
     rw = rw0 + (rw1 + rw2 * A) / (rw3 + A + rw4 * Elab) + rw5 * Elab**2
     aw = aw0 - (aw1 * Elab) / (-aw2 - Elab) + (aw3 - aw4 * Elab) * asym_factor
 
-    # surface absorption below 40 MeV for neutrons, and below 20 MeV for
-    # protons on A > 100. In the paper this is positive, which is probably a
-    # typo as the potential is absorptive (see the canceling minus signs in
-    # the central function above).
+    # surface absorption only at low energy (element-wise, for energy grids)
     if projectile == (1, 0):
-        has_surface = Elab < 40
+        surface_absorbs = Elab < 40
     else:
-        has_surface = (Elab < 20) & (A > 100)
-    ud_grid = np.where(
-        has_surface, -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor), 0.0
+        surface_absorbs = (Elab < 20) & (A > 100)
+    # In the paper this is positive, which is probably a typo
+    # as the potential is absorptive (see the canceling minus signs in
+    # the central function above).
+    # the array module of every operand, so traced parameters stay differentiable
+    ud = _xp(Elab, ud0, ud1, ud3, ud4).where(
+        surface_absorbs, -(ud0 - ud1 * Elab - (ud3 - ud4 * Elab) * asym_factor), 0.0
     )
-    # a float at one energy, an array over an energy grid
-    ud: Any = float(ud_grid) if np.ndim(ud_grid) == 0 else ud_grid
 
     rd = rd0 - rd2 * Elab - rd1 * A ** (-1.0 / 3)
     ad = ad0
@@ -400,7 +384,6 @@ class WLH(SingleChannelOpticalModel):
         )
         self.projectile = projectile
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: float | npt.NDArray[np.float64],

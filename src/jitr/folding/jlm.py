@@ -134,7 +134,7 @@ TALYS_F_N_IM = np.array(
 
 @dataclass(frozen=True)
 class JLMParameterization:
-    """Bundled coefficient and low-energy choices for JLM/JLMB helpers.
+    r"""Bundled coefficient and low-energy choices for JLM/JLMB helpers.
 
     Attributes:
         name: Human-readable identifier.
@@ -148,7 +148,7 @@ class JLMParameterization:
         low_energy_E_F_coeffs: Density coefficients for the low-energy branch.
         E_F_blend_energy: Logistic blend center in MeV.
         E_F_blend_width: Logistic blend width in MeV.
-        D_damping: Imaginary isoscalar damping parameter in MeV².
+        D_damping: Imaginary isoscalar damping parameter in :math:`\mathrm{MeV}^2`.
         F_damping: Imaginary isovector damping parameter in MeV.
         local_jlm_real_mode: Real-part Coulomb treatment for
             :func:`potential_JLM`.
@@ -214,34 +214,33 @@ _PARAMETERIZATION_ALIASES = {
 
 
 def resolve_parameterization(
-    parameterization: str | JLMParameterization | None,
-) -> JLMParameterization | None:
+    parameterization: str | JLMParameterization,
+) -> JLMParameterization:
     """Resolve a named or explicit JLM parameterization bundle.
 
     Names:
 
     - ``"jlm1977"`` (alias ``"original"``): Jeukenne, Lejeune and Mahaux,
       Phys. Rev. C 16, 80 (1977). Note that below 10 MeV this bundle keeps
-      the high-energy Fermi energy and ``D = 600 MeV²``, where the original
-      work switched to Lejeune's low-energy fit (``D = 100 MeV²``).
+      the high-energy Fermi energy and ``D = 600 MeV^2``, where the original
+      work switched to Lejeune's low-energy fit (``D = 100 MeV^2``).
     - ``"bauge1998"`` (aliases ``"jlmb1998"``, ``"talys"``): the refitted
       imaginary kernels and smooth Fermi energy of Bauge, Delaroche and
       Girod, Phys. Rev. C 58, 1118 (1998), as implemented in TALYS. This is
       the JLMB potential.
 
-    ``None`` means no bundle: the explicit ``coeffs_*`` arguments are used.
+    To change a field, modify a bundle:
+    ``dataclasses.replace(BAUGE1998, D_damping=300.0)``.
     """
 
-    if parameterization is None:
-        return None
     if isinstance(parameterization, JLMParameterization):
         return parameterization
-    normalized = parameterization.strip().lower()
+    normalized = str(parameterization).strip().lower()
     if normalized in _PARAMETERIZATION_ALIASES:
         return _PARAMETERIZATION_ALIASES[normalized]
     raise ValueError(
         f"parameterization must be one of {sorted(_PARAMETERIZATION_ALIASES)}, "
-        "a JLMParameterization instance, or None."
+        "or a JLMParameterization instance."
     )
 
 
@@ -254,10 +253,10 @@ def fermi_energy_MeV(
     blend_energy: float = EPS_F_BLEND_ENERGY,
     blend_width: float = EPS_F_BLEND_WIDTH,
 ) -> PolynomialValue:
-    """Return the local Fermi energy in MeV.
+    r"""Return the local Fermi energy in MeV.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         coeffs: Polynomial coefficients for the high-energy JLM Fermi-energy fit.
         projectile_energy_MeV: Incident energy used for the low-energy branch
             blend. If omitted, only the high-energy branch is evaluated.
@@ -294,10 +293,10 @@ def V0(
     E_MeV: ScalarOrArray,
     coeffs: FloatArray = A_V0,
 ) -> PolynomialValue:
-    """Return the real isoscalar JLM self-energy component.
+    r"""Return the real isoscalar JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs: Polynomial coefficients for the fit.
 
@@ -314,24 +313,22 @@ def W0(
     E_F: ScalarOrArray,
     coeffs: FloatArray = D_W0,
     damping: float = D_DAMPING,
-    damping_eps: float = DAMPING_EPS,
 ) -> PolynomialValue:
-    """Return the imaginary isoscalar JLM self-energy component.
+    r"""Return the imaginary isoscalar JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         E_F: Local Fermi energy in MeV.
         coeffs: Polynomial coefficients for the fit.
-        damping: Imaginary-part damping parameter in MeV².
-        damping_eps: Minimum energy denominator scale in MeV.
+        damping: Imaginary-part damping parameter in :math:`\mathrm{MeV}^2`.
 
     Returns:
         Imaginary isoscalar self-energy values in MeV.
     """
 
-    # Eq. 30 uses (E - E_F)^2 in the damping denominator.
-    safe_energy_diff_sq = np.maximum((E_MeV - E_F) ** 2, damping_eps**2)
+    # Eq. 30 uses (E - E_F)^2 in the damping denominator, kept off zero
+    safe_energy_diff_sq = np.maximum((E_MeV - E_F) ** 2, DAMPING_EPS**2)
     damping_term = damping / safe_energy_diff_sq
     return poly.poly2d(rho_fm3, E_MeV, coeffs, start_i=1, start_j=0) / (
         1 + damping_term
@@ -343,15 +340,15 @@ def m_tilde_over_m(
     E_MeV: ScalarOrArray,
     coeffs: FloatArray = C_KMASS,
 ) -> PolynomialValue:
-    """Return the JLM momentum-dependent mass ratio.
+    r"""Return the JLM momentum-dependent mass ratio.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs: Polynomial coefficients for the fit.
 
     Returns:
-        Values of ``m̃ / m``.
+        Values of :math:`\tilde m / m`.
     """
 
     return 1.0 - poly.poly2d(rho_fm3, E_MeV, coeffs, start_i=1, start_j=0)
@@ -362,10 +359,10 @@ def eff_mass(
     E_MeV: ScalarOrArray,
     coeffs: FloatArray = A_V0,
 ) -> PolynomialValue:
-    """Return the JLM effective-mass ratio.
+    r"""Return the JLM effective-mass ratio.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs: Polynomial coefficients for the real isoscalar fit.
 
@@ -383,16 +380,17 @@ def E_mass(
     coeffs_A: FloatArray = A_V0,
     coeffs_C: FloatArray = C_KMASS,
 ) -> PolynomialValue:
-    """Return the JLM energy-dependent mass ratio.
+    r"""Return the JLM energy-dependent mass ratio.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         coeffs_A: Coefficients for the real isoscalar fit.
         coeffs_C: Coefficients for the momentum-dependent mass fit.
 
     Returns:
-        Values of ``m̄ / m`` obtained from ``m* / m = (m̃ / m) (m̄ / m)``.
+        Values of :math:`\bar m / m` obtained from
+        :math:`m^* / m = (\tilde m / m) (\bar m / m)`.
     """
 
     return eff_mass(rho_fm3, E_MeV, coeffs=coeffs_A) / m_tilde_over_m(
@@ -407,10 +405,10 @@ def V1(
     coeffs_B: FloatArray = B_N_RE,
     coeffs_C: FloatArray = C_KMASS,
 ) -> PolynomialValue:
-    """Return the real isovector JLM self-energy component.
+    r"""Return the real isovector JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         E_F: Local Fermi energy in MeV. Retained for API symmetry with
             :func:`W1`; the analytic form does not depend on it.
@@ -433,19 +431,17 @@ def W1(
     coeffs_A: FloatArray = A_V0,
     coeffs_C: FloatArray = C_KMASS,
     damping: float = F_DAMPING,
-    damping_eps: float = DAMPING_EPS,
 ) -> PolynomialValue:
-    """Return the imaginary isovector JLM self-energy component.
+    r"""Return the imaginary isovector JLM self-energy component.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         E_F: Local Fermi energy in MeV.
         coeffs_F: Polynomial coefficients for the imaginary isovector fit.
         coeffs_A: Coefficients for the real isoscalar fit.
         coeffs_C: Coefficients for the momentum-dependent mass fit.
         damping: Imaginary-part damping parameter in MeV.
-        damping_eps: Minimum absolute energy denominator scale in MeV.
 
     Returns:
         Imaginary isovector self-energy values in MeV.
@@ -454,8 +450,8 @@ def W1(
     energy_diff = np.asarray(E_MeV - E_F)
     # Eq. 31 uses a signed (E - E_F) denominator, so preserve sign near zero.
     safe_energy_diff = np.where(
-        np.abs(energy_diff) < damping_eps,
-        np.copysign(damping_eps, energy_diff),
+        np.abs(energy_diff) < DAMPING_EPS,
+        np.copysign(DAMPING_EPS, energy_diff),
         energy_diff,
     )
     damping_term = damping / safe_energy_diff
@@ -472,10 +468,10 @@ def Delta_C(
     coeffs_A: FloatArray = A_V0,
     linear: bool = True,
 ) -> PolynomialValue:
-    """Return the real Coulomb correction for protons.
+    r"""Return the real Coulomb correction for protons.
 
     Args:
-        rho_fm3: Matter density in fm⁻³.
+        rho_fm3: Matter density in :math:`\mathrm{fm}^{-3}`.
         E_MeV: Projectile energy in MeV.
         V_C_MeV: Coulomb potential in MeV.
         coeffs_A: Polynomial coefficients for the real isoscalar fit.
@@ -499,18 +495,17 @@ def potential_JLM(
     target: Target,
     E: float,
     V_C: FloatArray | None = None,
-    parameterization: str | JLMParameterization | None = None,
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    D_damping: float = D_DAMPING,
-    coeffs_F: FloatArray = F_N_IM,
-    F_damping: float = F_DAMPING,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
+    parameterization: str | JLMParameterization = "jlm1977",
     r_out: FloatArray | None = None,
 ) -> tuple[FloatArray, FloatArray]:
-    """Evaluate the local-density JLM optical potential.
+    r"""Evaluate the local-density JLM optical potential.
+
+    The nuclear-matter terms of :func:`potential_JLMB` at the local density,
+    without folding or k-mass, and with the target's asymmetry
+    ``(N - Z)/A`` in place of the local one. For protons the bundle's
+    ``local_jlm_real_mode`` chooses the real Coulomb treatment:
+    ``"linearized_delta_c"`` (JLM 1977) evaluates ``V0`` at ``E`` and adds
+    :func:`Delta_C`; ``"shifted"`` evaluates it at ``E - V_C``.
 
     Args:
         rgrid: Radial grid associated with ``rho_grid``
@@ -522,17 +517,9 @@ def potential_JLM(
         V_C: Coulomb potential sampled on ``rgrid``. Required for proton
             projectiles and ignored for neutrons.
         parameterization: Named kernel bundle (see
-            :func:`resolve_parameterization`), e.g. ``'jlm1977'`` or
-            ``'bauge1998'``. If ``None``, the explicit ``coeffs_*`` and
-            damping arguments are used.
-        coeffs_A: Real isoscalar coefficient table.
-        coeffs_B: Real isovector coefficient table.
-        coeffs_C: Momentum-dependent mass coefficient table.
-        coeffs_D: Imaginary isoscalar coefficient table.
-        D_damping: Imaginary isoscalar damping parameter in MeV².
-        coeffs_F: Imaginary isovector coefficient table.
-        F_damping: Imaginary isovector damping parameter in MeV.
-        coeffs_E_F: Fermi-energy coefficient vector.
+            :func:`resolve_parameterization`), ``'jlm1977'`` (the default)
+            or ``'bauge1998'``, or a :class:`JLMParameterization`, e.g.
+            ``dataclasses.replace(JLM1977, D_damping=450.0)``.
         r_out: Optional output grid in fm
 
     Returns:
@@ -547,98 +534,20 @@ def potential_JLM(
     rho_array = np.asarray(rho_grid, dtype=float)
     if r_array.shape != rho_array.shape:
         raise ValueError("rgrid and rho_grid must have the same shape.")
-    A, Z = target
-    N = A - Z
-    alpha = (N - Z) / A
     params = resolve_parameterization(parameterization)
-    if params is not None:
-        coeffs_A = params.coeffs_A
-        coeffs_B = params.coeffs_B
-        coeffs_C = params.coeffs_C
-        coeffs_D = params.coeffs_D
-        coeffs_F = params.coeffs_F
-        coeffs_E_F = params.coeffs_E_F
-        D_damping = params.D_damping
-        F_damping = params.F_damping
-        local_jlm_real_mode = params.local_jlm_real_mode
-        low_energy_offset = params.low_energy_E_F_offset
-        low_energy_coeffs = params.low_energy_E_F_coeffs
-        blend_energy = params.E_F_blend_energy
-        blend_width = params.E_F_blend_width
-    else:
-        local_jlm_real_mode = "linearized_delta_c"
-        low_energy_offset = None
-        low_energy_coeffs = None
-        blend_energy = EPS_F_BLEND_ENERGY
-        blend_width = EPS_F_BLEND_WIDTH
-
-    E_F = fermi_energy_MeV(
-        rho_fm3=rho_array,
-        coeffs=coeffs_E_F,
-        projectile_energy_MeV=E,
-        low_energy_offset=low_energy_offset,
-        low_energy_coeffs=low_energy_coeffs,
-        blend_energy=blend_energy,
-        blend_width=blend_width,
+    A, Z = target
+    alpha = (A - 2 * Z) / A
+    sign, _, V0_grid, W0_grid, V1_grid, W1_grid = _nuclear_matter(
+        rho_array, projectile, E, V_C, params
     )
-
-    if projectile == (1, 1):
-        if V_C is None:
-            raise ValueError("V_C is required for proton projectiles.")
-        V_c_grid = np.asarray(V_C, dtype=float)
-        if V_c_grid.shape != rho_array.shape:
-            raise ValueError("V_C must have the same shape as rho_grid.")
-        if local_jlm_real_mode == "linearized_delta_c":
-            DelC = Delta_C(
-                rho_fm3=rho_array,
-                E_MeV=E,
-                V_C_MeV=V_c_grid,
-                coeffs_A=coeffs_A,
-                linear=True,
-            )
-            V0_energy = np.full_like(rho_array, float(E))
-        else:
-            DelC = np.zeros_like(rho_array)
-            V0_energy = E - V_c_grid
-        E_eff = E - V_c_grid
-        sign = -1.0
-    elif projectile == (1, 0):
-        if V_C is not None:
-            raise ValueError("V_C is only supported for proton projectiles.")
-        DelC = np.zeros_like(rho_array)
-        V0_energy = np.full_like(rho_array, float(E))
-        E_eff = np.full_like(rho_array, float(E))
-        sign = +1.0
-    else:
-        raise ValueError(
-            f"Projectile must be neutron (1,0) or proton (1,1), received {projectile}"
+    if projectile == (1, 1) and params.local_jlm_real_mode == "linearized_delta_c":
+        # JLM 1977: V0 at the bombarding energy plus the linearized Coulomb
+        # correction (m*/m - 1) V_C, in place of V0 at E - V_C
+        E_grid = np.full_like(rho_array, float(E))
+        V0_grid = V0(rho_array, E_grid, coeffs=params.coeffs_A) + Delta_C(
+            rho_array, E, np.asarray(V_C, dtype=float), params.coeffs_A, linear=True
         )
-
-    V0_grid = V0(rho_fm3=rho_array, E_MeV=V0_energy, coeffs=coeffs_A)
-    W0_grid = W0(
-        rho_fm3=rho_array,
-        E_MeV=E_eff,
-        E_F=E_F,
-        coeffs=coeffs_D,
-        damping=D_damping,
-    )
-    V1_grid = V1(
-        rho_fm3=rho_array,
-        E_MeV=E_eff,
-        coeffs_B=coeffs_B,
-        coeffs_C=coeffs_C,
-        E_F=E_F,
-    )
-    W1_grid = W1(
-        rho_fm3=rho_array,
-        E_MeV=E_eff,
-        E_F=E_F,
-        coeffs_A=coeffs_A,
-        coeffs_C=coeffs_C,
-        coeffs_F=coeffs_F,
-        damping=F_damping,
-    )
-    v0_out = np.asarray(V0_grid + DelC + sign * alpha * V1_grid, dtype=float)
+    v0_out = np.asarray(V0_grid + sign * alpha * V1_grid, dtype=float)
     w0_out = np.asarray(W0_grid + sign * alpha * W1_grid, dtype=float)
     if r_out is not None:
         v0_out = np.interp(r_out, rgrid, v0_out)
@@ -661,13 +570,14 @@ def lambda_v0(E_MeV: ScalarOrArray) -> PolynomialValue:
 
 
 def lambda_w0(E_MeV: ScalarOrArray, mode: int = 0) -> PolynomialValue:
-    """Return the JLMB imaginary-isoscalar normalization factor.
+    r"""Return the JLMB imaginary-isoscalar normalization factor.
 
     Args:
         E_MeV: Projectile energy in MeV.
-        mode: TALYS ``jlmmode`` selector (0–3). Mode 3 doubles the result
+        mode: TALYS ``jlmmode`` selector (0-3). Mode 3 doubles the result
             relative to mode 2 to improve low-energy (E < 1 MeV) accuracy.
-            Modes 0, 1, 2 do not affect λW; see :func:`lambda_w1` for those.
+            Modes 0, 1, 2 do not affect :math:`\lambda_W`; see :func:`lambda_w1`
+            for those.
 
     Returns:
         Imaginary isoscalar normalization values.
@@ -698,7 +608,7 @@ def lambda_v1(E_MeV: ScalarOrArray) -> PolynomialValue:
 
 
 def lambda_w1(E_MeV: ScalarOrArray, mode: int = 0) -> PolynomialValue:
-    """Return the JLMB imaginary-isovector normalization factor.
+    r"""Return the JLMB imaginary-isovector normalization factor.
 
     The ``mode`` parameter selects the TALYS ``jlmmode`` prescription for the
     ``alam`` amplitude in the sigmoid correction to the 1.1 base value.
@@ -712,7 +622,8 @@ def lambda_w1(E_MeV: ScalarOrArray, mode: int = 0) -> PolynomialValue:
             - ``0`` (default): ``alam = 0.44`` (Eq. 11.47 standard)
             - ``1``: ``alam = 1.10 * exp(-0.4 * E**0.25)``
             - ``2``: ``alam = 1.375 * exp(-0.2 * sqrt(E))``
-            - ``3``: same ``alam`` as mode 2 (λW doubled via :func:`lambda_w0`)
+            - ``3``: same ``alam`` as mode 2 (:math:`\lambda_W` doubled via
+              :func:`lambda_w0`)
 
     Returns:
         Imaginary isovector normalization values.
@@ -770,20 +681,22 @@ def spin_orbit_jlmb(
     projectile: Projectile,
     r_out: FloatArray | None = None,
 ) -> FloatArray:
-    """Return the JLMB spin-orbit form factor F(r) = (1/r) dρ_SO/dr.
+    r"""Return the JLMB spin-orbit form factor
+    :math:`F(r) = \frac{1}{r} \frac{d\rho_{SO}}{dr}`.
 
     Uses the Scheerbaum prescription (Nucl. Phys. A257, 77, 1976; Bauge et
     al. 1998, Eq. 30): the effective spin-orbit density weights the nucleons
     unlike the projectile twice as much as the like nucleons:
 
-    - neutron projectile: ``ρ_SO = (2ρ_p + ρ_n) / 3``
-    - proton  projectile: ``ρ_SO = (2ρ_n + ρ_p) / 3``
+    - neutron projectile: :math:`\rho_{SO} = (2\rho_p + \rho_n) / 3`
+    - proton  projectile: :math:`\rho_{SO} = (2\rho_n + \rho_p) / 3`
 
-    The derivative dρ_SO/dr is evaluated via :class:`~scipy.interpolate.CubicSpline`
-    fitted to the density values at ``r_q``.
+    The derivative :math:`d\rho_{SO}/dr` is evaluated via
+    :class:`~scipy.interpolate.CubicSpline` fitted to the density values at ``r_q``.
 
     The form is ready for :class:`jitr.xs.coupled.Potential`, whose
-    spin-orbit term multiplies ``l·σ = 2 l·s``:
+    spin-orbit term multiplies
+    :math:`\mathbf{l} \cdot \boldsymbol{\sigma} = 2\, \mathbf{l} \cdot \mathbf{s}`:
 
     .. code-block:: python
 
@@ -791,23 +704,24 @@ def spin_orbit_jlmb(
         Potential(..., spin_orbit=(lambda_vso(E) + 1j * lambda_wso(E)) * F)
 
     F is negative at the nuclear surface, the same sign as the Thomas term
-    ``V_so λ_π² (1/r) df/dr`` of Koning-Delaroche type potentials, so the
-    analyzing powers have the same sign. ECIS (as driven by TALYS) instead
-    stores ``-½ F``: its potentials carry the opposite sign and its spin-orbit
-    term multiplies ``l·s``. With that convention this function reproduces the
-    TALYS (ECIS) JLMB elastic cross sections and analyzing powers for n and
-    p + ¹²⁰Sn at 10 MeV.
+    :math:`V_{so} \lambda_\pi^2 \frac{1}{r} \frac{df}{dr}` of Koning-Delaroche type
+    potentials, so the analyzing powers have the same sign. ECIS (as driven by
+    TALYS) instead stores :math:`-\tfrac12 F`: its potentials carry the opposite
+    sign and its spin-orbit term multiplies :math:`\mathbf{l} \cdot \mathbf{s}`.
+    With that convention this function reproduces the TALYS (ECIS) JLMB elastic
+    cross sections and analyzing powers for n and p + :math:`^{120}\mathrm{Sn}`
+    at 10 MeV.
 
     Args:
         r_q: Radial grid in fm on which ``rho_n_q`` and ``rho_p_q`` are
             sampled (e.g. ``ILDAFolder.r_q``).
-        rho_n_q: Neutron density on ``r_q``, in fm⁻³.
-        rho_p_q: Proton density on ``r_q``, in fm⁻³.
+        rho_n_q: Neutron density on ``r_q``, in :math:`\mathrm{fm}^{-3}`.
+        rho_p_q: Proton density on ``r_q``, in :math:`\mathrm{fm}^{-3}`.
         projectile: ``(1, 0)`` for neutrons, ``(1, 1)`` for protons.
         r_out: Output radial grid in fm.  Defaults to ``r_q``.
 
     Returns:
-        Form factor F(r) sampled on ``r_out``, in fm⁻⁴.
+        Form factor :math:`F(r)` sampled on ``r_out``, in :math:`\mathrm{fm}^{-4}`.
     """
     rho_n_arr = np.asarray(rho_n_q, dtype=float)
     rho_p_arr = np.asarray(rho_p_q, dtype=float)
@@ -836,15 +750,17 @@ def isovector_spin_orbit_jlmb(
     r_out: FloatArray | None = None,
 ) -> FloatArray:
     r"""Return the isovector part of the Scheerbaum spin-orbit form factor,
-    ``F_1 = (F_n - F_p)/2 = (1/r) d/dr [(ρ_p - ρ_n)/6]``, with ``F_n`` and
+    :math:`F_1 = (F_n - F_p)/2 = \frac{1}{r} \frac{d}{dr} [(\rho_p - \rho_n)/6]`,
+    with ``F_n`` and
     ``F_p`` from :func:`spin_orbit_jlmb`.
 
-    The neutron and proton forms are ``F_0 ± F_1``, so the (p,n) spin-orbit
+    The neutron and proton forms are :math:`F_0 \pm F_1`, so the (p,n) spin-orbit
     coupling to the isobaric analog state, in the convention of
     :mod:`jitr.xs.quasielastic_pn`, is
 
     .. math::
-        U_1^{so} = -\frac{2\,(λ_{vso}(E) + i λ_{wso}(E))\, F_1}{\sqrt{N - Z}},
+        U_1^{so} = -\frac{2\,(\lambda_{vso}(E) + i \lambda_{wso}(E))\, F_1}
+                         {\sqrt{N - Z}},
 
     with ``F_1`` from the target densities.
 
@@ -852,101 +768,88 @@ def isovector_spin_orbit_jlmb(
         r_q, rho_n_q, rho_p_q, r_out: As in :func:`spin_orbit_jlmb`.
 
     Returns:
-        Form factor ``F_1`` sampled on ``r_out``, in fm⁻⁴.
+        Form factor ``F_1`` sampled on ``r_out``, in :math:`\mathrm{fm}^{-4}`.
     """
     neutron = spin_orbit_jlmb(r_q, rho_n_q, rho_p_q, (1, 0), r_out=r_out)
     proton = spin_orbit_jlmb(r_q, rho_n_q, rho_p_q, (1, 1), r_out=r_out)
     return 0.5 * (neutron - proton)
 
 
+def _nuclear_matter(
+    rho: FloatArray,
+    projectile: Projectile,
+    E: float,
+    V_C: FloatArray | None,
+    params: JLMParameterization,
+) -> tuple[Any, ...]:
+    """The JLM nuclear-matter terms at the matter density ``rho`` (any grid):
+    ``(sign, E_eff, V0, W0, V1, W1)``.
+
+    ``E_eff`` is ``E - V_C`` for protons and ``E`` for neutrons, and ``sign``
+    the Lane sign of the isovector terms, +1 for neutrons and -1 for protons.
+    """
+    if projectile == (1, 1):
+        if V_C is None:
+            raise ValueError("V_C is required for proton projectiles.")
+        V_C = np.asarray(V_C, dtype=float)
+        if V_C.shape != rho.shape:
+            raise ValueError("V_C must have the same shape as the density.")
+        E_eff = E - V_C
+        sign = -1.0
+    elif projectile == (1, 0):
+        if V_C is not None:
+            raise ValueError("V_C is only supported for proton projectiles.")
+        E_eff = np.full_like(rho, float(E))
+        sign = +1.0
+    else:
+        raise ValueError(f"Projectile must be (1,0) [n] or (1,1) [p], got {projectile}")
+
+    E_F = fermi_energy_MeV(
+        rho,
+        coeffs=params.coeffs_E_F,
+        projectile_energy_MeV=E,
+        low_energy_offset=params.low_energy_E_F_offset,
+        low_energy_coeffs=params.low_energy_E_F_coeffs,
+        blend_energy=params.E_F_blend_energy,
+        blend_width=params.E_F_blend_width,
+    )
+    V0_ = V0(rho, E_eff, coeffs=params.coeffs_A)
+    W0_ = W0(rho, E_eff, E_F=E_F, coeffs=params.coeffs_D, damping=params.D_damping)
+    V1_ = V1(rho, E_eff, E_F=E_F, coeffs_B=params.coeffs_B, coeffs_C=params.coeffs_C)
+    W1_ = W1(
+        rho,
+        E_eff,
+        E_F=E_F,
+        coeffs_F=params.coeffs_F,
+        coeffs_A=params.coeffs_A,
+        coeffs_C=params.coeffs_C,
+        damping=params.F_damping,
+    )
+    return sign, E_eff, V0_, W0_, V1_, W1_
+
+
 def _jlmb_nuclear_matter(
-    folder,
     rho_n_q: FloatArray,
     rho_p_q: FloatArray,
     projectile: Projectile,
     E: float,
     V_C: FloatArray | None,
-    parameterization: str | JLMParameterization | None,
-    coeffs_A: FloatArray,
-    coeffs_B: FloatArray,
-    coeffs_C: FloatArray,
-    coeffs_D: FloatArray,
-    coeffs_F: FloatArray,
-    coeffs_E_F: FloatArray,
-    D_damping: float,
-    F_damping: float,
+    parameterization: str | JLMParameterization,
 ) -> tuple[Any, ...]:
-    """The JLMB nuclear-matter terms on ``folder.r_q``, before normalization
-    and folding: ``(sign, alpha, V0, W0, V1, W1, m_tilde_over_m)``, with
-    ``sign`` +1 for neutrons and -1 for protons. Arguments as in
-    :func:`potential_JLMB`."""
-
+    """The JLMB nuclear-matter terms on the folding grid, before normalization
+    and folding: ``(sign, alpha, V0, W0, V1, W1, m_tilde_over_m)``, with the
+    local asymmetry ``alpha`` and ``sign`` as in :func:`_nuclear_matter`.
+    Arguments as in :func:`potential_JLMB`."""
     params = resolve_parameterization(parameterization)
-    if params is not None:
-        coeffs_A = params.coeffs_A
-        coeffs_B = params.coeffs_B
-        coeffs_C = params.coeffs_C
-        coeffs_D = params.coeffs_D
-        coeffs_F = params.coeffs_F
-        coeffs_E_F = params.coeffs_E_F
-        D_damping = params.D_damping
-        F_damping = params.F_damping
-        low_energy_offset = params.low_energy_E_F_offset
-        low_energy_coeffs = params.low_energy_E_F_coeffs
-        blend_energy = params.E_F_blend_energy
-        blend_width = params.E_F_blend_width
-    else:
-        low_energy_offset = None
-        low_energy_coeffs = None
-        blend_energy = EPS_F_BLEND_ENERGY
-        blend_width = EPS_F_BLEND_WIDTH
-
-    rho_n_array = np.asarray(rho_n_q, dtype=float)
-    rho_p_array = np.asarray(rho_p_q, dtype=float)
-    rho_q = rho_n_array + rho_p_array
+    rho_q = np.asarray(rho_n_q, dtype=float) + np.asarray(rho_p_q, dtype=float)
     alpha_q = np.where(rho_q > 1e-12, (rho_n_q - rho_p_q) / rho_q, 0.0)
-
-    if projectile == (1, 1):
-        if V_C is None:
-            raise ValueError("V_C is required for proton projectiles.")
-        V_C_q = np.asarray(V_C, dtype=float)
-        if V_C_q.shape != rho_q.shape:
-            raise ValueError("V_C must have the same shape as rho_n_q and rho_p_q.")
-        E_eff_q = E - V_C_q
-        sign = -1.0
-    elif projectile == (1, 0):
-        if V_C is not None:
-            raise ValueError("V_C is only supported for proton projectiles.")
-        E_eff_q = np.full_like(folder.r_q, float(E))
-        sign = +1.0
-    else:
-        raise ValueError(f"Projectile must be (1,0) [n] or (1,1) [p], got {projectile}")
-
-    E_F_q = fermi_energy_MeV(
-        rho_q,
-        coeffs=coeffs_E_F,
-        projectile_energy_MeV=E,
-        low_energy_offset=low_energy_offset,
-        low_energy_coeffs=low_energy_coeffs,
-        blend_energy=blend_energy,
-        blend_width=blend_width,
+    sign, E_eff_q, V0_q, W0_q, V1_q, W1_q = _nuclear_matter(
+        rho_q, projectile, E, V_C, params
     )
-    V0_q = V0(rho_q, E_eff_q, coeffs=coeffs_A)
-    W0_q = W0(rho_q, E_eff_q, E_F=E_F_q, coeffs=coeffs_D, damping=D_damping)
-    V1_q = V1(rho_q, E_eff_q, E_F=E_F_q, coeffs_B=coeffs_B, coeffs_C=coeffs_C)
-    W1_q = W1(
-        rho_q,
-        E_eff_q,
-        E_F=E_F_q,
-        coeffs_F=coeffs_F,
-        coeffs_A=coeffs_A,
-        coeffs_C=coeffs_C,
-        damping=F_damping,
-    )
-    # k-mass correction to the imaginary potential per Bauge et al. PRC 58, 1118 (1998).
-    # The imaginary NM terms are scaled by m̃/m before folding, which produces
-    # the surface-peaked imaginary potential characteristic of the JLMB prescription.
-    m_tilde_q = m_tilde_over_m(rho_q, E_eff_q, coeffs=coeffs_C)
+    # k-mass correction to the imaginary potential per Bauge et al. PRC 58,
+    # 1118 (1998). The imaginary NM terms are scaled by m~/m before folding,
+    # which produces the surface-peaked imaginary potential of JLMB.
+    m_tilde_q = m_tilde_over_m(rho_q, E_eff_q, coeffs=params.coeffs_C)
     return sign, alpha_q, V0_q, W0_q, V1_q, W1_q, m_tilde_q
 
 
@@ -958,15 +861,7 @@ def potential_JLMB(
     target: Target,
     E: float,
     V_C: FloatArray | None = None,
-    parameterization: str | JLMParameterization | None = "bauge1998",
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    coeffs_F: FloatArray = F_N_IM,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
-    D_damping: float = D_DAMPING,
-    F_damping: float = F_DAMPING,
+    parameterization: str | JLMParameterization = "bauge1998",
     lambda_V: float = 1,
     lambda_W: float = 1,
     lambda_V1: float = 1,
@@ -975,7 +870,7 @@ def potential_JLMB(
     t_i: float = 1.35,
     r_out: FloatArray | None = None,
 ) -> tuple[FloatArray, FloatArray]:
-    """Evaluate the finite-range JLMB optical potential.
+    r"""Evaluate the finite-range JLMB optical potential.
 
     Args:
         folder: :class:`~jitr.folding.folding.ILDAFolder` providing the folding grid.
@@ -990,16 +885,8 @@ def potential_JLMB(
         parameterization: Named kernel bundle (see
             :func:`resolve_parameterization`). The default ``'bauge1998'`` is
             JLMB; ``'jlm1977'`` gives the original JLM kernels with the JLMB
-            k-mass and folding. Pass ``None`` to use the explicit
-            ``coeffs_*`` and damping arguments, which are ignored otherwise.
-        coeffs_A: Real isoscalar coefficient table.
-        coeffs_B: Real isovector coefficient table.
-        coeffs_C: Momentum-dependent mass coefficient table.
-        coeffs_D: Imaginary isoscalar coefficient table.
-        coeffs_F: Imaginary isovector coefficient table.
-        coeffs_E_F: Fermi-energy coefficient vector.
-        D_damping: Imaginary isoscalar damping parameter in MeV².
-        F_damping: Imaginary isovector damping parameter in MeV.
+            k-mass and folding. To change a field, pass a modified bundle,
+            ``dataclasses.replace(BAUGE1998, D_damping=...)``.
         lambda_V: Real isoscalar normalization.
         lambda_W: Imaginary isoscalar normalization.
         lambda_V1: Real isovector normalization.
@@ -1017,21 +904,12 @@ def potential_JLMB(
     """
 
     sign, alpha_q, V0_q, W0_q, V1_q, W1_q, m_tilde_q = _jlmb_nuclear_matter(
-        folder,
         rho_n_q,
         rho_p_q,
         projectile,
         E,
         V_C,
         parameterization,
-        coeffs_A,
-        coeffs_B,
-        coeffs_C,
-        coeffs_D,
-        coeffs_F,
-        coeffs_E_F,
-        D_damping,
-        F_damping,
     )
     V_NM_q = lambda_V * (V0_q + sign * lambda_V1 * alpha_q * V1_q)
     W_NM_q = lambda_W * m_tilde_q * (W0_q + sign * lambda_W1 * alpha_q * W1_q)
@@ -1048,15 +926,7 @@ def isovector_JLMB(
     target: Target,
     E: float,
     V_C: FloatArray | None = None,
-    parameterization: str | JLMParameterization | None = "bauge1998",
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    coeffs_F: FloatArray = F_N_IM,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
-    D_damping: float = D_DAMPING,
-    F_damping: float = F_DAMPING,
+    parameterization: str | JLMParameterization = "bauge1998",
     lambda_V: float = 1,
     lambda_W: float = 1,
     lambda_V1: float = 1,
@@ -1068,13 +938,13 @@ def isovector_JLMB(
     r"""Evaluate the folded isovector part of the JLMB potential.
 
     In JLMB the isovector part of the nuclear-matter potential is the term
-    in the local asymmetry ``α = (ρ_n - ρ_p)/ρ``, entering the neutron
+    in the local asymmetry :math:`\alpha = (\rho_n - \rho_p)/\rho`, entering the neutron
     potential with ``+`` and the proton potential with ``-``. This function
     folds it alone:
 
     .. math::
-        F(r) = g \ast \left[λ_V λ_{V_1}\, α V_1
-               + i\, λ_W λ_{W_1}\, (\tilde m/m)\, α W_1\right],
+        F(r) = g \ast \left[\lambda_V \lambda_{V_1}\, \alpha V_1
+               + i\, \lambda_W \lambda_{W_1}\, (\tilde m/m)\, \alpha W_1\right],
 
     so that at a common effective energy ``U_n = U_0 + F`` and
     ``U_p = U_0 - F``. This is the Lane potential of the target: in the
@@ -1098,9 +968,7 @@ def isovector_JLMB(
         V_C: Optional Coulomb potential sampled on ``folder.r_q``. If given,
             the nuclear-matter terms are evaluated at the proton effective
             energy ``E - V_C``; otherwise at ``E``.
-        parameterization: As in :func:`potential_JLMB`, as are ``coeffs_A``,
-            ``coeffs_B``, ``coeffs_C``, ``coeffs_D``, ``coeffs_F``,
-            ``coeffs_E_F``, ``D_damping``, ``F_damping``, ``lambda_V``,
+        parameterization: As in :func:`potential_JLMB`, as are ``lambda_V``,
             ``lambda_W``, ``lambda_V1``, ``lambda_W1``, ``t_r``, ``t_i`` and
             ``r_out``.
 
@@ -1108,21 +976,12 @@ def isovector_JLMB(
         Tuple of folded real and imaginary isovector arrays ``F`` in MeV.
     """
     sign, alpha_q, V0_q, W0_q, V1_q, W1_q, m_tilde_q = _jlmb_nuclear_matter(
-        folder,
         rho_n_q,
         rho_p_q,
         (1, 1) if V_C is not None else (1, 0),
         E,
         V_C,
         parameterization,
-        coeffs_A,
-        coeffs_B,
-        coeffs_C,
-        coeffs_D,
-        coeffs_F,
-        coeffs_E_F,
-        D_damping,
-        F_damping,
     )
     V_NM_q = lambda_V * lambda_V1 * alpha_q * V1_q
     W_NM_q = lambda_W * m_tilde_q * lambda_W1 * alpha_q * W1_q
@@ -1142,15 +1001,7 @@ def pn_transition_bauge2001(
     energy_prescription: Literal["paper", "local_midpoint"] = "paper",
     V_C: FloatArray | None = None,
     k_mass: bool = True,
-    parameterization: str | JLMParameterization | None = "bauge1998",
-    coeffs_A: FloatArray = A_V0,
-    coeffs_B: FloatArray = B_N_RE,
-    coeffs_C: FloatArray = C_KMASS,
-    coeffs_D: FloatArray = D_W0,
-    coeffs_F: FloatArray = F_N_IM,
-    coeffs_E_F: FloatArray = EPS_F_coeffs,
-    D_damping: float = D_DAMPING,
-    F_damping: float = F_DAMPING,
+    parameterization: str | JLMParameterization = "bauge1998",
     lambda_V: float = 1,
     lambda_W: float = 1,
     lambda_V1: float = 1,
@@ -1163,15 +1014,16 @@ def pn_transition_bauge2001(
     and Girod, Phys. Rev. C 63, 024607 (2001), Eq. (7):
 
     .. math::
-        U_{QE}(r) = 2 \sqrt{\frac{α(r)}{A}}
-            \left[λ_V λ_{V_1} V_1(r) + i\, λ_W λ_{W_1} W_1(r)\right],
+        U_{QE}(r) = 2 \sqrt{\frac{\alpha(r)}{A}}
+            \left[\lambda_V \lambda_{V_1} V_1(r)
+                  + i\, \lambda_W \lambda_{W_1} W_1(r)\right],
 
     where :math:`V_1(r)` and :math:`W_1(r)` are the folded nuclear-matter
     isovector strengths, with no asymmetry inside the fold. The asymmetry
     multiplies after folding. With ``asymmetry="local"`` it is
-    ``α(r) = (ρ_n - ρ_p)/ρ`` at ``r``, replaced by ``(N - Z)/A`` wherever
-    ``ρ_p ≥ ρ_n``, as in the paper; with ``"average"`` it is ``(N - Z)/A``
-    everywhere.
+    :math:`\alpha(r) = (\rho_n - \rho_p)/\rho` at ``r``, replaced by ``(N - Z)/A``
+    wherever :math:`\rho_p \ge \rho_n`, as in the paper; with ``"average"`` it is
+    ``(N - Z)/A`` everywhere.
 
     The energy of the nuclear-matter terms follows ``energy_prescription``:
 
@@ -1186,9 +1038,9 @@ def pn_transition_bauge2001(
     The normalizations ``lambda_*`` are evaluated by the caller, at ``E``.
 
     In Bauge, Delaroche and Girod, Phys. Rev. C 58, 1118 (1998), Eq. (8),
-    the isovector imaginary strength is ``W_1 = (m/m̄) Im N`` and the k-mass
-    factor ``m̃/m`` scales the imaginary part of the elastic potential
-    afterwards. ``k_mass=True`` applies it to ``W_1`` here too, as
+    the isovector imaginary strength is :math:`W_1 = (m/\bar m)\, \mathrm{Im}\, N`
+    and the k-mass factor :math:`\tilde m/m` scales the imaginary part of the
+    elastic potential afterwards. ``k_mass=True`` applies it to ``W_1`` here too, as
     :func:`potential_JLMB` does for elastic scattering; ``k_mass=False``
     leaves ``W_1`` as defined in Eq. (8).
 
@@ -1208,10 +1060,8 @@ def pn_transition_bauge2001(
         energy_prescription: ``"paper"`` or ``"local_midpoint"``.
         V_C: Proton Coulomb potential sampled on ``folder.r_q``, required for
             ``energy_prescription="local_midpoint"``.
-        k_mass: Whether ``W_1`` carries the k-mass factor ``m̃/m``.
-        parameterization: As in :func:`potential_JLMB`, as are ``coeffs_A``,
-            ``coeffs_B``, ``coeffs_C``, ``coeffs_D``, ``coeffs_F``,
-            ``coeffs_E_F``, ``D_damping``, ``F_damping``, ``lambda_V``,
+        k_mass: Whether ``W_1`` carries the k-mass factor :math:`\tilde m/m`.
+        parameterization: As in :func:`potential_JLMB`, as are ``lambda_V``,
             ``lambda_W``, ``lambda_V1``, ``lambda_W1``, ``t_r``, ``t_i`` and
             ``r_out``.
 
@@ -1233,21 +1083,12 @@ def pn_transition_bauge2001(
             f"got {energy_prescription!r}"
         )
     _, _, _, _, V1_q, W1_q, m_tilde_q = _jlmb_nuclear_matter(
-        folder,
         rho_n_q,
         rho_p_q,
         projectile,
         E,
         shift,
         parameterization,
-        coeffs_A,
-        coeffs_B,
-        coeffs_C,
-        coeffs_D,
-        coeffs_F,
-        coeffs_E_F,
-        D_damping,
-        F_damping,
     )
     r = folder.r_q if r_out is None else np.asarray(r_out, dtype=float)
     V1_r = folder.gaussian_fold(lambda_V * lambda_V1 * V1_q, t=t_r, r_out=r)

@@ -13,10 +13,10 @@ from scipy.special import spherical_jn
 
 from jitr.optical_potentials.potential_forms import thomas_safe, woods_saxon_safe
 from jitr.reactions import Level, Reaction, jpi_blocks, rotor, spin_orbit
-from jitr.reactions.system import _wigner
+from jitr.utils.angular_momentum import clebsch_gordan, wigner_6j
 from jitr.utils.constants import HBARC
 from jitr.xs import amplitudes, coupled
-from jitr.xs.amplitudes import clebsch_gordan, kq_labels
+from jitr.xs.amplitudes import kq_labels
 from jitr.xs.coupled import Potential, potential_terms
 from jitr.xs.elastic import Workspace as ElasticWorkspace
 
@@ -40,7 +40,7 @@ def test_plane_wave_born_limit_of_rotor_excitation():
     levels, E, Ex, eps = [Level(0), Level(2)], 10.0, 1.5, 1e-3
     ws = neutral_workspace(levels, E, [0.0, Ex])
     F = np.exp(-((ws.r / 2.0) ** 2))
-    S, _ = ws.smatrix(local=[(rotor(ws.blocks, levels, 2), eps * F)])
+    S = ws.smatrix(local=[(rotor(ws.blocks, levels, 2), eps * F)])
     xs = amplitudes.observables(
         S,
         amplitudes.transition_tables(
@@ -90,9 +90,7 @@ def elastic_observables(s, central, so_strength=0.0, E=12.0, angles=ANGLES):
         central=central(r),
         spin_orbit=so_strength * thomas_safe(r, 3.8, 0.6) if s else None,
     )
-    S, _ = ws.smatrix(
-        *potential_terms(pot, np.eye(ws.nch), spin_orbit(ws.blocks, levels))
-    )
+    S = ws.smatrix(*potential_terms(pot, np.eye(ws.nch), spin_orbit(ws.blocks, levels)))
     xs = amplitudes.observables(
         S,
         amplitudes.transition_tables(
@@ -161,7 +159,7 @@ def rotor_case(E, s=0.0, real=False):
     x = np.exp((ws.r - 4.0) / 0.5)
     depth = 60.0 + (0 if real else 12j)
     U, dU = -depth / (1 + x), depth * x / (0.5 * (1 + x) ** 2)
-    S, _ = ws.smatrix(
+    S = ws.smatrix(
         local=[(np.eye(ws.nch), U), (rotor(ws.blocks, levels, 2), -0.3 * 3.0 * dU)]
     )
     return ws, S
@@ -209,7 +207,7 @@ def test_padded_and_closed_slots_do_not_contribute():
     ws = neutral_workspace(levels, 12.0, [0.0, 30.0], lmax=14)
     rr = ws.r
     pot = Potential(central=central(rr), spin_orbit=6.0 * thomas_safe(rr, 3.8, 0.6))
-    S2, _ = ws.smatrix(
+    S2 = ws.smatrix(
         *potential_terms(pot, np.eye(ws.nch), spin_orbit(ws.blocks, levels))
     )
     xs2 = amplitudes.observables(
@@ -226,8 +224,7 @@ def test_padded_and_closed_slots_do_not_contribute():
 
 def racah(a, b, c, d, e, f):
     """Racah W(abcd; ef) = (-1)^{a+b+c+d} {a b e; d c f} (zero off triangle)."""
-    d2 = [round(2 * x) for x in (a, b, e, d, c, f)]
-    return (-1) ** round(a + b + c + d) * _wigner("6j", *d2)
+    return (-1) ** round(a + b + c + d) * wigner_6j(a, b, e, d, c, f)
 
 
 def thompson_rotor(blocks, levels, lam, b):
@@ -307,7 +304,7 @@ def test_closed_charged_entrance_has_no_coulomb_amplitude():
     mu = np.full_like(k2, HBARC**2 / (2 * MF))
     eta = np.array([[2.0, 3.0]])
     ws = coupled.Workspace(12.0, 40, levels, 6, k2, mu, eta)
-    S, _ = ws.smatrix(local=[(np.eye(ws.nch), -50 * woods_saxon_safe(ws.r, 4.0, 0.6))])
+    S = ws.smatrix(local=[(np.eye(ws.nch), -50 * woods_saxon_safe(ws.r, 4.0, 0.6))])
     g = amplitudes.transition_geometry(ws, 1, 1)
     xs = amplitudes.observables(S, amplitudes.transition_tables(ws, g, ANGLES))
     np.testing.assert_array_equal(xs.dsdo, 0)

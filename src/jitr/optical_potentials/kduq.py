@@ -10,17 +10,21 @@ details. Equation references are with respect to (w.r.t.) this paper.
 import json
 from collections import OrderedDict
 from pathlib import Path
-from typing import Any
 
 import numpy as np
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..data import data_dir
 from ..reactions.reaction import Reaction
 from ..utils.constants import WAVENUMBER_PION
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import (
+    SingleChannelOpticalModel,
+    posterior_directory,
+    posterior_samples,
+)
 from .potential_forms import (
+    _complex,
     coulomb_charged_sphere,
     thomas_safe,
     woods_saxon_prime_safe,
@@ -79,22 +83,10 @@ def get_samples(projectile: tuple[int, int], posterior: str = "federal") -> np.n
         An array of shape ``(NUM_POSTERIOR_SAMPLES, num_params)`` containing
         the posterior samples for the given projectile.
     """
-    if posterior == "federal":
-        directory = "KDUQFederal"
-    elif posterior == "democratic":
-        directory = "KDUQDemocratic"
-    else:
-        raise ValueError("posterior must be either 'federal' or 'democratic'")
-
-    return np.array(
-        [
-            list(
-                Global(
-                    projectile, data_dir / f"{directory}/{i}/parameters.json"
-                ).params.values()
-            )
-            for i in range(NUM_POSTERIOR_SAMPLES)
-        ]
+    return posterior_samples(
+        posterior_directory("KDUQ", posterior),
+        NUM_POSTERIOR_SAMPLES,
+        lambda path: Global(projectile, path),
     )
 
 
@@ -174,7 +166,7 @@ def central(
         - 1j * Wv * woods_saxon_safe(r, Rwv, awv)
         - 1j * (-4 * ad) * Wd * woods_saxon_prime_safe(r, Rd, ad)
     )
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def spin_orbit(
@@ -203,7 +195,7 @@ def spin_orbit(
     result = Vso / WAVENUMBER_PION**2 * thomas_safe(
         r, Rso, aso
     ) + 1j * Wso / WAVENUMBER_PION**2 * thomas_safe(r, Rwso, awso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 class Global:
@@ -220,9 +212,7 @@ class Global:
                 parameter set from Koning and Delaroche (2003).
         """
         if param_fpath is None:
-            param_fpath = Path(__file__).parent.resolve() / Path(
-                "./../../data/KD_default.json"
-            )
+            param_fpath = data_dir / "KD_default.json"
 
         if projectile == (1, 0):
             tag = "_n"
@@ -307,79 +297,14 @@ class Global:
                     self.params["rc_A"] = data["KDCoulomb"]["r_C_A"]
                     self.params["rc_A2"] = data["KDCoulomb"]["r_C_A2"]
 
-            elif "KDHartreeFock_V1_0" in data:
-                # real central depth
-                self.params["v1_0"] = data["KDHartreeFock_V1_0"]
-                self.params["v1_asymm"] = data["KDHartreeFock_V1_asymm"]
-                self.params["v1_A"] = data["KDHartreeFock_V1_A"]
-                self.params["v2_0"] = data["KDHartreeFock_V2_0" + tag]
-                self.params["v2_A"] = data["KDHartreeFock_V2_A" + tag]
-                self.params["v3_0"] = data["KDHartreeFock_V3_0" + tag]
-                self.params["v3_A"] = data["KDHartreeFock_V3_A" + tag]
-                self.params["v4_0"] = data["KDHartreeFock_V4_0"]
-
-                # real central form
-                self.params["rv_0"] = data["KDHartreeFock_r_0"]
-                self.params["rv_A"] = data["KDHartreeFock_r_A"]
-                self.params["av_0"] = data["KDHartreeFock_a_0"]
-                self.params["av_A"] = data["KDHartreeFock_a_A"]
-
-                # imag volume depth
-                self.params["w1_0"] = data["KDImagVolume_W1_0" + tag]
-                self.params["w1_A"] = data["KDImagVolume_W1_A" + tag]
-                self.params["w2_0"] = data["KDImagVolume_W2_0"]
-                self.params["w2_A"] = data["KDImagVolume_W2_A"]
-
-                # imag surface depth
-                self.params["d1_0"] = data["KDImagSurface_D1_0"]
-                self.params["d1_asymm"] = data["KDImagSurface_D1_asymm"]
-                self.params["d2_0"] = data["KDImagSurface_D2_0"]
-                self.params["d2_A"] = data["KDImagSurface_D2_A"]
-                self.params["d2_A2"] = data["KDImagSurface_D2_A2"]
-                self.params["d2_A3"] = data["KDImagSurface_D2_A3"]
-                self.params["d3_0"] = data["KDImagSurface_D3_0"]
-
-                # imag surface form
-                self.params["rd_0"] = data["KDImagSurface_r_0"]
-                self.params["rd_A"] = data["KDImagSurface_r_A"]
-                self.params["ad_0"] = data["KDImagSurface_a_0" + tag]
-                self.params["ad_A"] = data["KDImagSurface_a_A" + tag]
-
-                # real spin orbit depth
-                self.params["Vso1_0"] = data["KDRealSpinOrbit_V1_0"]
-                self.params["Vso1_A"] = data["KDRealSpinOrbit_V1_A"]
-                self.params["Vso2_0"] = data["KDRealSpinOrbit_V2_0"]
-
-                # imag spin orbit form
-                self.params["Wso1_0"] = data["KDImagSpinOrbit_W1_0"]
-                self.params["Wso2_0"] = data["KDImagSpinOrbit_W2_0"]
-
-                # spin orbit form
-                self.params["rso_0"] = data["KDRealSpinOrbit_r_0"]
-                self.params["rso_A"] = data["KDRealSpinOrbit_r_A"]
-                self.params["aso_0"] = data["KDRealSpinOrbit_a_0"]
-
-                # Coulomb
-                if self.projectile == (1, 1):
-                    self.params["rc_0"] = data["KDCoulomb_r_C_0"]
-                    self.params["rc_A"] = data["KDCoulomb_r_C_A"]
-                    self.params["rc_A2"] = data["KDCoulomb_r_C_A2"]
             else:
                 raise ValueError("Unrecognized parameter file format for KDUQ!")
-
-    def get_params(
-        self, A: int, Z: int, Elab: float
-    ) -> tuple[tuple[float, ...], tuple[float, ...], tuple[float, ...]]:
-        """Return Koning-Delaroche central, spin-orbit, and Coulomb parameters."""
-        return calculate_params(
-            self.projectile, (A, Z), Elab, *list(self.params.values())
-        )
 
 
 def calculate_params(
     projectile: tuple,
     target: tuple,
-    Elab: ArrayOrScalar,
+    Elab: float,
     Ef_0: float,
     Ef_A: float,
     v1_0: float,
@@ -420,7 +345,7 @@ def calculate_params(
     rc_0: float = 0.0,
     rc_A: float = 0.0,
     rc_A2: float = 0.0,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """
     Calculate the arguments for the central, spin_orbit, and
     coulomb_charged_sphere functions corresponding to the KDUQ potential
@@ -429,7 +354,8 @@ def calculate_params(
     Args:
         projectile: tuple (Ap, Zp) of the projectile.
         target: tuple (A, Z) of the target.
-        Elab: Laboratory energy of the projectile in MeV.
+        Elab: Laboratory energy of the projectile in MeV, a scalar or an
+            array (element-wise, e.g. a column `(NE, 1)` on an energy grid).
         Ef_0: Base Fermi energy.
         Ef_A: Atomic mass number modifier for Fermi energy.
         v1_0, v1_asymm, ..., rc_A2: Parameters for the Koning-Delaroche
@@ -547,7 +473,6 @@ class KDUQ(SingleChannelOpticalModel):
         super().__init__(params=get_param_names(projectile))
         self.projectile = projectile
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: float | np.ndarray,

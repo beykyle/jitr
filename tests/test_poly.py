@@ -49,20 +49,6 @@ class TestPolyEvaluation:
 
 
 class TestPolyDerivatives:
-    def test_poly1d_derivative_drops_constant_term_at_zero_start(self):
-        coeffs = np.array([3.0, -4.0, 5.0])
-        derived_coeffs, start_i = poly.poly1d_deriv(coeffs, start_i=0)
-
-        assert start_i == 0
-        np.testing.assert_allclose(derived_coeffs, np.array([-4.0, 10.0]))
-
-    def test_poly1d_derivative_preserves_offset_start(self):
-        coeffs = np.array([2.0, -3.0])
-        derived_coeffs, start_i = poly.poly1d_deriv(coeffs, start_i=2)
-
-        assert start_i == 1
-        np.testing.assert_allclose(derived_coeffs, np.array([4.0, -9.0]))
-
     def test_poly2d_derivative_matches_analytic_x_and_y_derivatives(self):
         coeffs = np.array([[1.0, -2.0], [3.0, 4.0], [-1.0, 0.5]])
         x = np.array([1.5, 2.0])

@@ -12,18 +12,17 @@ point consistent with the other built-in OMP modules.
 
 from __future__ import annotations
 
-from typing import Any
-
 import numpy as np
 from scipy.special import exp1, expi
 
-from .._types import ArrayOrScalar, PotentialArray
+from .._types import ArrayOrScalar, ModelParams, PotentialArray
 from ..reactions.reaction import Reaction
-from ..utils.constants import ALPHA, HBARC
 from ..utils.kinematics import ChannelKinematics
-from .omp import SingleChannelOpticalModel, _as_potential_array, energy_grid
+from .omp import SingleChannelOpticalModel
 from .potential_forms import (
+    _complex,
     coulomb_charged_sphere,
+    coulomb_correction,
     thomas_safe,
     woods_saxon_prime_safe,
     woods_saxon_safe,
@@ -103,7 +102,7 @@ def central(
     imag_volume = (Delta_Vv + 1j * Wv) * woods_saxon_safe(r, Rw, aw)
     imag_surface = -(4 * ad * (Delta_Vs + 1j * Ws)) * woods_saxon_prime_safe(r, Rd, ad)
     result = -volume - imag_volume - imag_surface
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def spin_orbit(
@@ -127,7 +126,7 @@ def spin_orbit(
     """
 
     result = 2 * (Vso + 1j * Wso) * thomas_safe(r, Rso, aso)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def central_plus_coulomb(
@@ -147,7 +146,7 @@ def central_plus_coulomb(
     """
 
     result = central(r, *central_params) + coulomb_charged_sphere(r, *coulomb_params)
-    return _as_potential_array(result)
+    return _complex(result)
 
 
 def V_depth(DeltaE: ArrayOrScalar, V0: float, v01: float) -> ArrayOrScalar:
@@ -289,7 +288,7 @@ def Delta_Vs_depth(
 def calculate_params(
     projectile: tuple[int, int],
     target: tuple[int, int],
-    Ecm: ArrayOrScalar,
+    Ecm: float,
     Ef: float,
     v0: float,
     v1: float,
@@ -310,7 +309,7 @@ def calculate_params(
     rso: float,
     aso: float,
     rC: float,
-) -> tuple[tuple[Any, ...], tuple[Any, ...], tuple[Any, ...]]:
+) -> ModelParams:
     """Assemble central, Coulomb, and spin-orbit DOM parameters.
 
     Args:
@@ -356,14 +355,14 @@ def calculate_params(
     Ec = coulomb_correction(Z * Zp, RC) if is_proton else 0.0
     delta_E = Ecm - Ec - Ef
 
-    V0 = _depth(V_depth(delta_E, v0, v1))
-    Vso = _depth(Vso_depth(delta_E, vso0, v1))
-    Wv = _depth(Wv_depth(delta_E, wv0, wv1))
-    Ws = _depth(Ws_depth(delta_E, ws0, ws1, ws2))
-    Wso = _depth(Wso_depth(delta_E, wso0, wso1))
-    Delta_Vv = _depth(Delta_Vv_depth(delta_E, wv0, wv1))
-    Delta_Vso = _depth(Delta_Vso_depth(delta_E, wso0, wso1))
-    Delta_Vs = _depth(Delta_Vs_depth(delta_E, ws0, ws1, ws2))
+    V0 = V_depth(delta_E, v0, v1)
+    Vso = Vso_depth(delta_E, vso0, v1)
+    Wv = Wv_depth(delta_E, wv0, wv1)
+    Ws = Ws_depth(delta_E, ws0, ws1, ws2)
+    Wso = Wso_depth(delta_E, wso0, wso1)
+    Delta_Vv = Delta_Vv_depth(delta_E, wv0, wv1)
+    Delta_Vso = Delta_Vso_depth(delta_E, wso0, wso1)
+    Delta_Vs = Delta_Vs_depth(delta_E, ws0, ws1, ws2)
 
     central_params = (
         V0,
@@ -382,25 +381,6 @@ def calculate_params(
     coulomb_params = (float(Z * Zp), RC)
 
     return central_params, spin_orbit_params, coulomb_params
-
-
-def _depth(value):
-    """A float at one energy; an array (e.g. an energy column) as is."""
-    return float(value) if np.ndim(value) == 0 else np.asarray(value)
-
-
-def coulomb_correction(Zz: int, RC: float) -> float:
-    r"""Return the proton Coulomb energy correction.
-
-    Args:
-        Zz: Product of projectile and target charge numbers.
-        RC: Coulomb radius in fm.
-
-    Returns:
-        Coulomb energy correction in MeV.
-    """
-
-    return 6.0 * Zz * ALPHA * HBARC / (5 * RC)
 
 
 def delta_Vs_analytic(
@@ -496,7 +476,6 @@ class DOM(SingleChannelOpticalModel):
     def __init__(self) -> None:
         super().__init__(params=get_param_names())
 
-    @energy_grid
     def evaluate(
         self,
         rgrid: ArrayOrScalar,

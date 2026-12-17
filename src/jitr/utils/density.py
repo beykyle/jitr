@@ -12,14 +12,17 @@ digits). The original 11-column ASCII ``.rad`` tables can be converted with
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass
+from functools import cached_property
 from pathlib import Path
-from typing import TypeAlias, cast
+from typing import TypeAlias
 
 import numpy as np
 import periodictable
 from numpy.typing import ArrayLike, NDArray
 from scipy.interpolate import PchipInterpolator
+
+from ..data import data_dir
 
 FloatArray: TypeAlias = NDArray[np.float64]
 DensityResult: TypeAlias = tuple[FloatArray, FloatArray]
@@ -27,15 +30,10 @@ RadialDensity: TypeAlias = Callable[[float | ArrayLike], FloatArray]
 
 DEFAULT_DENSITY_MODEL = "d1m"
 
-# Layout version of the packaged ``<model>.npz`` density files.
-DENSITY_NPZ_FORMAT_VERSION = 1
-
-# Density database initialized at import time from ``utils.__init__``.
+# The packaged density tables, loaded on first use by init_density_db().
 __DENSITY_MODELS__: list[str] = []
 __DENSITY_DB__: dict[str, dict[tuple[int, int], DensityTable]] | None = None
-__DENSITY_DIR__ = (
-    Path(__file__).parent.resolve() / Path("./../../data/densities/")
-).resolve()
+__DENSITY_DIR__ = data_dir / "densities"
 
 
 @dataclass(frozen=True)
@@ -186,36 +184,16 @@ class DensityTable:
     radial_grid: FloatArray
     proton_density_grid: FloatArray
     neutron_density_grid: FloatArray
-    _proton_density_interp: RadialDensity | None = field(
-        init=False,
-        default=None,
-        repr=False,
-        compare=False,
-    )
-    _neutron_density_interp: RadialDensity | None = field(
-        init=False,
-        default=None,
-        repr=False,
-        compare=False,
-    )
 
+    @cached_property
     def _proton_interpolator(self) -> RadialDensity:
-        """Build the proton-density interpolator on first use."""
+        """The proton-density interpolator, built on first use."""
+        return density_from_array(self.radial_grid, self.proton_density_grid)
 
-        interp = self._proton_density_interp
-        if interp is None:
-            interp = density_from_array(self.radial_grid, self.proton_density_grid)
-            object.__setattr__(self, "_proton_density_interp", interp)
-        return cast(RadialDensity, interp)
-
+    @cached_property
     def _neutron_interpolator(self) -> RadialDensity:
-        """Build the neutron-density interpolator on first use."""
-
-        interp = self._neutron_density_interp
-        if interp is None:
-            interp = density_from_array(self.radial_grid, self.neutron_density_grid)
-            object.__setattr__(self, "_neutron_density_interp", interp)
-        return cast(RadialDensity, interp)
+        """The neutron-density interpolator, built on first use."""
+        return density_from_array(self.radial_grid, self.neutron_density_grid)
 
     @property
     def N(self) -> int:
@@ -245,7 +223,7 @@ class DensityTable:
             Proton density values sampled at ``r``.
         """
 
-        return self._proton_interpolator()(np.asarray(r, dtype=float))
+        return self._proton_interpolator(np.asarray(r, dtype=float))
 
     def neutron_density(self, r: float | ArrayLike) -> FloatArray:
         """Return the neutron density on the requested radial grid.
@@ -257,7 +235,7 @@ class DensityTable:
             Neutron density values sampled at ``r``.
         """
 
-        return self._neutron_interpolator()(np.asarray(r, dtype=float))
+        return self._neutron_interpolator(np.asarray(r, dtype=float))
 
     def matter_density(self, r: float | ArrayLike) -> FloatArray:
         """Return the total matter density on the requested radial grid.
@@ -272,142 +250,9 @@ class DensityTable:
         return self.proton_density(r) + self.neutron_density(r)
 
 
-def read_rad_file(path: Path, model: str) -> list[DensityTable]:
-    """Parse all nuclide blocks from an ASCII ``.rad`` density table.
-
-    This is the conversion-time reader for the original tables; the runtime
-    loader reads the packaged ``.npz`` files instead. Each block starts with a
-    header line ``Z A n_points dr`` followed by ``n_points`` rows of 11 columns,
-    of which column 0 (radius), column 1 (proton density) and column 6 (neutron
-    density) are used. The file stem must be the element symbol for ``Z``.
-
-    Args:
-        path: Path to the ``.rad`` file.
-        model: Density-model identifier for the parsed tables.
-
-    Returns:
-        Parsed density-table records from ``path``.
-
-    Raises:
-        ValueError: If the file contents are malformed.
-    """
-
-    lines = [line for line in path.read_text().splitlines() if line.strip()]
-    symbol = path.stem
-    tables: list[DensityTable] = []
-    i = 0
-
-    while i < len(lines):
-        header = lines[i].split()
-        if len(header) != 4:
-            raise ValueError(f"Malformed density header in {path}: {lines[i]!r}")
-
-        Z = int(header[0])
-        A = int(header[1])
-        n_points = int(header[2])
-        dr = float(header[3])
-        i += 1
-
-        block_lines = lines[i : i + n_points]
-        if len(block_lines) != n_points:
-            raise ValueError(f"Density block for A={A}, Z={Z} in {path} is truncated.")
-
-        block = np.array(
-            [[float(value) for value in line.split()] for line in block_lines],
-            dtype=float,
-        )
-        if block.shape[1] < 7:
-            raise ValueError(f"Density block for A={A}, Z={Z} in {path} is malformed.")
-
-        radial_grid = np.ascontiguousarray(block[:, 0], dtype=float)
-        proton_density_grid = np.ascontiguousarray(block[:, 1], dtype=float)
-        neutron_density_grid = np.ascontiguousarray(block[:, 6], dtype=float)
-        expected_symbol = str(periodictable.elements[Z])
-        if expected_symbol != symbol:
-            raise ValueError(
-                f"Density table {path} encodes Z={Z}, "
-                f"which maps to {expected_symbol!r}, not {symbol!r}."
-            )
-        if not np.all(np.diff(radial_grid) > 0.0):
-            raise ValueError(f"Radial grid for A={A}, Z={Z} in {path} must increase.")
-
-        tables.append(
-            DensityTable(
-                A=A,
-                Z=Z,
-                model=model,
-                symbol=symbol,
-                dr=dr,
-                radial_grid=radial_grid,
-                proton_density_grid=proton_density_grid,
-                neutron_density_grid=neutron_density_grid,
-            )
-        )
-        i += n_points
-
-    return tables
-
-
-def write_density_npz(tables: list[DensityTable], path: Path) -> None:
-    """Pack density tables into a compressed ``.npz`` file.
-
-    The radial grid is not stored: every table must be tabulated on a uniform
-    grid ``np.arange(n_points) * dr`` (checked here), so it is rebuilt on load.
-    Densities are stored as float32; nuclides may have different ``n_points``.
-
-    Layout (``format_version`` = :data:`DENSITY_NPZ_FORMAT_VERSION`)::
-
-        Z, A, n_points : int16   (N,)
-        dr             : float64 (N,)
-        offsets        : int64   (N + 1,)   cumulative n_points, starting at 0
-        rho_p, rho_n   : float32 (M,)       densities of nuclide i are
-                                            rho[offsets[i]:offsets[i + 1]]
-
-    Args:
-        tables: Density tables to pack.
-        path: Output ``.npz`` path.
-
-    Raises:
-        ValueError: If a table is not on a uniform radial grid or if two tables
-            share the same ``(A, Z)``.
-    """
-
-    seen: set[tuple[int, int]] = set()
-    n_points = np.empty(len(tables), dtype=np.int64)
-    for i, table in enumerate(tables):
-        key = (table.A, table.Z)
-        if key in seen:
-            raise ValueError(f"Duplicate density table for A={table.A}, Z={table.Z}.")
-        seen.add(key)
-        n = table.radial_grid.size
-        expected = np.arange(n, dtype=float) * table.dr
-        if not np.allclose(table.radial_grid, expected, rtol=0.0, atol=1e-9):
-            raise ValueError(
-                f"Density table for A={table.A}, Z={table.Z} is not on a uniform "
-                f"radial grid with dr={table.dr}."
-            )
-        n_points[i] = n
-
-    offsets = np.concatenate(([0], np.cumsum(n_points)))
-    np.savez_compressed(
-        path,
-        format_version=np.int64(DENSITY_NPZ_FORMAT_VERSION),
-        Z=np.array([t.Z for t in tables], dtype=np.int16),
-        A=np.array([t.A for t in tables], dtype=np.int16),
-        n_points=n_points.astype(np.int16),
-        dr=np.array([t.dr for t in tables], dtype=np.float64),
-        offsets=offsets.astype(np.int64),
-        rho_p=np.concatenate([t.proton_density_grid for t in tables]).astype(
-            np.float32
-        ),
-        rho_n=np.concatenate([t.neutron_density_grid for t in tables]).astype(
-            np.float32
-        ),
-    )
-
-
 def _load_density_npz(path: Path, model: str) -> dict[tuple[int, int], DensityTable]:
-    """Load a packaged ``.npz`` density file written by :func:`write_density_npz`.
+    """Load a packaged ``.npz`` density file (written by
+    ``scripts/convert_density_tables.py``).
 
     Args:
         path: Path to the ``.npz`` file.
@@ -417,17 +262,10 @@ def _load_density_npz(path: Path, model: str) -> dict[tuple[int, int], DensityTa
         Density tables keyed by ``(A, Z)``.
 
     Raises:
-        ValueError: If the file layout version is unsupported or the contents
-            are inconsistent.
+        ValueError: If the contents are inconsistent.
     """
 
     with np.load(path) as data:
-        version = int(data["format_version"])
-        if version != DENSITY_NPZ_FORMAT_VERSION:
-            raise ValueError(
-                f"Density file {path} has format version {version}; "
-                f"expected {DENSITY_NPZ_FORMAT_VERSION}."
-            )
         Z_arr = data["Z"].astype(int)
         A_arr = data["A"].astype(int)
         n_points = data["n_points"].astype(int)
@@ -472,36 +310,20 @@ def _load_density_npz(path: Path, model: str) -> dict[tuple[int, int], DensityTa
 
 
 def init_density_db() -> None:
-    """Load the packaged density tables into memory if needed."""
-
-    global __DENSITY_MODELS__
-    global __DENSITY_DIR__
+    """Load the packaged density tables into memory if needed: one model per
+    ``<model>.npz`` file."""
     global __DENSITY_DB__
-
-    if __DENSITY_DIR__ is None:
-        __DENSITY_DIR__ = (
-            Path(__file__).parent.resolve() / Path("./../../data/densities/")
-        ).resolve()
-        assert __DENSITY_DIR__.is_dir()
-
-    if __DENSITY_DB__ is None:
-        density_db: dict[str, dict[tuple[int, int], DensityTable]] = {}
-        __DENSITY_MODELS__ = []
-
-        for path in sorted(__DENSITY_DIR__.glob("*.npz")):
-            model = path.stem
-            __DENSITY_MODELS__.append(model)
-            density_db[model] = _load_density_npz(path, model=model)
-
-        __DENSITY_DB__ = density_db
+    if __DENSITY_DB__ is not None:
+        return
+    paths = sorted(__DENSITY_DIR__.glob("*.npz"))
+    __DENSITY_MODELS__[:] = [path.stem for path in paths]
+    __DENSITY_DB__ = {path.stem: _load_density_npz(path, path.stem) for path in paths}
 
 
 def density_models() -> list[str]:
     """Return the list of available density models."""
 
-    if __DENSITY_DB__ is None:
-        init_density_db()
-    assert __DENSITY_DB__ is not None
+    init_density_db()
     return __DENSITY_MODELS__.copy()
 
 
@@ -569,75 +391,10 @@ def densities(
     return density_table(A, Z, model=model).densities(r)
 
 
-def proton_density(
-    A: int,
-    Z: int,
-    r: float | ArrayLike,
-    model: str = DEFAULT_DENSITY_MODEL,
-) -> FloatArray:
-    """Return the proton density on the requested radial grid.
-
-    Args:
-        A: Atomic mass number.
-        Z: Atomic number.
-        r: Radial coordinate or coordinates in fm.
-        model: Density-model identifier.
-
-    Returns:
-        Proton density values sampled at ``r``.
-    """
-
-    return density_table(A, Z, model=model).proton_density(r)
-
-
-def neutron_density(
-    A: int,
-    Z: int,
-    r: float | ArrayLike,
-    model: str = DEFAULT_DENSITY_MODEL,
-) -> FloatArray:
-    """Return the neutron density on the requested radial grid.
-
-    Args:
-        A: Atomic mass number.
-        Z: Atomic number.
-        r: Radial coordinate or coordinates in fm.
-        model: Density-model identifier.
-
-    Returns:
-        Neutron density values sampled at ``r``.
-    """
-
-    return density_table(A, Z, model=model).neutron_density(r)
-
-
-def matter_density(
-    A: int,
-    Z: int,
-    r: float | ArrayLike,
-    model: str = DEFAULT_DENSITY_MODEL,
-) -> FloatArray:
-    """Return the total matter density on the requested radial grid.
-
-    Args:
-        A: Atomic mass number.
-        Z: Atomic number.
-        r: Radial coordinate or coordinates in fm.
-        model: Density-model identifier.
-
-    Returns:
-        Matter density values sampled at ``r``.
-    """
-
-    return density_table(A, Z, model=model).matter_density(r)
-
-
 def _model_density_tables(model: str) -> dict[tuple[int, int], DensityTable]:
     """Return the loaded density tables for a model."""
 
-    if __DENSITY_DB__ is None:
-        init_density_db()
-    assert __DENSITY_DB__ is not None
+    init_density_db()
     if model not in __DENSITY_DB__:
         raise KeyError(f"Unknown density model {model!r}.")
     return __DENSITY_DB__[model]
@@ -645,7 +402,6 @@ def _model_density_tables(model: str) -> dict[tuple[int, int], DensityTable]:
 
 __all__ = [
     "DEFAULT_DENSITY_MODEL",
-    "DENSITY_NPZ_FORMAT_VERSION",
     "DensityResult",
     "DensityTable",
     "TwoParameterFermiDensity",
@@ -655,10 +411,5 @@ __all__ = [
     "density_table",
     "density_targets",
     "init_density_db",
-    "matter_density",
-    "neutron_density",
-    "proton_density",
-    "read_rad_file",
     "two_parameter_fermi",
-    "write_density_npz",
 ]

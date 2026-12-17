@@ -1,6 +1,12 @@
 """The Lagrange core reproduces the jitr v3 engine to round-off.
 
-The goldens (see ``generate.py``) hold the v3 inputs and outputs; here every
+The goldens in ``data/v3_goldens`` hold the v3 inputs and outputs. They were
+generated once with the v3 (numba) engine at commit e56415c, by
+``tests/characterization/generate.py`` (removed after v4; see git history),
+with the early-exit tolerances off (every partial wave up to ``lmax``
+solved) and one channel radius and basis size shared by every energy. The
+inputs (potentials on the quadrature grid, kinematics) are stored next to the
+outputs, so these tests never depend on the optical-potential modules. Every
 partial wave is solved directly with :func:`jitr.rmatrix.solve` on the same
 inputs. Physics conventions that must agree exactly: the flux-normalized S,
 semi-relativistic kinematics (only k and mu enter), per-channel k/mu/eta in
@@ -18,7 +24,7 @@ from jitr.optical_potentials.dispersion import DispersionSolver
 from jitr.utils.constants import HBARC
 from jitr.utils.free_solutions import coulomb_hankel_table
 
-DATA = Path(__file__).with_name("data")
+DATA = Path(__file__).parent / "data" / "v3_goldens"
 
 
 def load(name):

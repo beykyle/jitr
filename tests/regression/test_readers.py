@@ -11,7 +11,7 @@ from tests.regression._readers import ROOT, load_case
 def test_tolerance_without_a_column_is_rejected(tmp_path):
     """A JSON tolerance for an observable missing from the CSV would silently
     drop coverage, so the reader refuses it."""
-    name = "frescox/reference/F13_d_ni58_elastic_noso_22MeV"
+    name = "frescox/reference/F1_p_ni78_elastic"
     csv, meta = tmp_path / "case.csv", tmp_path / "case.json"
     shutil.copy(ROOT / f"{name}.csv", csv)
     metadata = json.loads((ROOT / f"{name}.json").read_text())

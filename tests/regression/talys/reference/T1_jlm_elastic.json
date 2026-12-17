@@ -31,6 +31,9 @@
     "folding_widths_fm": {
       "real": 1.25,
       "imag": 1.35
+    },
+    "talys_conventions": {
+      "density_grid_shift_fm": -0.01
     }
   },
   "matching": {
@@ -40,12 +43,12 @@
   },
   "tolerances": {
     "dsdo_mb_per_sr": {
-      "rtol": 0.05,
-      "atol": 1.0
+      "rtol": 0.02,
+      "atol": 1e-06
     },
     "Ay": {
       "rtol": 0.0,
-      "atol": 0.05
+      "atol": 0.01
     }
   },
   "reference_run": {
@@ -54,6 +57,7 @@
     "source_sample": "talys/samples/n-Sn120-omp-JLM/org/talys.inp",
     "source_mirror": "talys/",
     "output_file": "nn0010.000ang.L00",
+    "outputs_dir": "talys/outputs/T1_jlm_elastic",
     "parser": "tests/regression/talys/tools/parse_talys.py",
     "column": "direct",
     "input_overrides": [
@@ -62,6 +66,8 @@
       "fileelastic y",
       "ecissave y"
     ],
-    "ay_file": "incident.ang"
-  }
+    "ay_file": "incident.ang",
+    "ecis_input": "ecisinc.inp"
+  },
+  "tolerance_notes": "Matches TALYS when the JSON's talys_conventions are reproduced: TALYS's JLM folding (momjlmecis.f, r(i)=(i-0.1)*dx) integrates the density tabulated at r_i at r_i - 0.01 fm, which raises the folded potential by 1-2% beyond 6 fm; without the shift jitr differs by ~3.7% in dsdo and 0.036 in Ay for neutrons (test_talys_conventions_explain_the_gap). TALYS's own tabulated potential (ecisinc.inp) through jitr's solver agrees to <0.5% (test_ecis_potential_through_jitr_solver), so the solver and kinematics are not the cause. The remaining difference is the spin-orbit form (Scheerbaum, ~9% shape difference from TALYS's table, observables insensitive to it) and interpolation of the 0.1 fm table. Observed with conventions: dsdo 0.63%, Ay 0.0041."
 }
